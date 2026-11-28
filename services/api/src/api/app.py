@@ -262,6 +262,16 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
             "dep_icao": detail.dep_icao,
             "dep_source": detail.dep_source,
         }
+    destination = None
+    if detail.destination is not None:
+        destination = {
+            "predicted_at": iso_z(detail.destination.predicted_at, "seconds"),
+            "method": detail.destination.method,
+            "candidates": [
+                {"icao": candidate.icao, "p": candidate.p}
+                for candidate in detail.destination.candidates
+            ],
+        }
     return {
         "icao24": detail.state.icao24,
         "callsign": detail.state.callsign,
@@ -271,7 +281,7 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
         "airline": detail.airline,
         "last_state": _last_state(detail.state, detail.snapshot_time),
         "flight": flight,
-        "destination": None,
+        "destination": destination,
         "eta": None,
     }
 

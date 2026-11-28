@@ -8,7 +8,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.app import build_app
-from api.models import FIELDS, AircraftDetail, EventRow, Snapshot, StateRow, Stats, TrackPoint
+from api.models import (
+    FIELDS,
+    AircraftDestination,
+    AircraftDetail,
+    DestinationCandidate,
+    EventRow,
+    Snapshot,
+    StateRow,
+    Stats,
+    TrackPoint,
+)
 from api.notifier import EVENT_CHANNEL, SNAPSHOT_CHANNEL, Notify
 from api.store import Bbox
 
@@ -307,6 +317,42 @@ def test_aircraft_card_includes_the_open_flight(client: TestClient, store: FakeS
         "first_seen": "2026-11-03T12:26:58Z",
         "dep_icao": "LSZH",
         "dep_source": "opensky",
+    }
+
+
+def test_aircraft_card_includes_the_latest_destination(
+    client: TestClient, store: FakeStore
+) -> None:
+    store.aircraft_row = AircraftDetail(
+        snapshot_time=T,
+        state=row(),
+        registration="HB-JCA",
+        typecode="BCS3",
+        operator="Swiss",
+        airline="Swiss International Air Lines",
+        flight_id="0192f0c4-0000-7000-8000-000000000001",
+        flight_first_seen=T - timedelta(hours=1),
+        dep_icao="LSZH",
+        dep_source="opensky",
+        destination=AircraftDestination(
+            predicted_at=T,
+            method="route_lookup",
+            candidates=(
+                DestinationCandidate(icao="LOWW", p=0.75),
+                DestinationCandidate(icao="LZIB", p=0.25),
+            ),
+        ),
+    )
+
+    body = client.get("/api/v1/aircraft/4b1805").json()
+
+    assert body["destination"] == {
+        "predicted_at": "2026-11-03T13:26:58Z",
+        "method": "route_lookup",
+        "candidates": [
+            {"icao": "LOWW", "p": 0.75},
+            {"icao": "LZIB", "p": 0.25},
+        ],
     }
 
 

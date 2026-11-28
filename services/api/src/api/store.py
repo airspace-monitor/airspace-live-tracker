@@ -6,7 +6,16 @@ from typing import Protocol
 from psycopg_pool import ConnectionPool
 
 from airspace_common.live import LIVE_WINDOW_SECONDS
-from api.models import AircraftDetail, EventRow, Snapshot, StateRow, Stats, TrackPoint
+from api.models import (
+    AircraftDestination,
+    AircraftDetail,
+    DestinationCandidate,
+    EventRow,
+    Snapshot,
+    StateRow,
+    Stats,
+    TrackPoint,
+)
 
 # minLon, minLat, maxLon, maxLat
 Bbox = tuple[float, float, float, float]
@@ -80,11 +89,19 @@ WITH state AS (
   LIMIT 1
 )
 SELECT state.*, a.registration, a.typecode, a.operator, al.name,
-       f.flight_id::text, f.first_seen, f.dep_icao, f.dep_source
+       f.flight_id::text, f.first_seen, f.dep_icao, f.dep_source,
+       d.predicted_at, d.method, d.candidates
 FROM state
 LEFT JOIN ref.aircraft a ON a.icao24 = state.icao24
 LEFT JOIN ref.airlines al ON al.icao = upper(left(state.callsign, 3))
 LEFT JOIN core.flights f ON f.icao24 = state.icao24 AND f.status = 'active'
+LEFT JOIN LATERAL (
+  SELECT predicted_at, method, candidates
+  FROM ml.dest_predictions
+  WHERE flight_id = f.flight_id
+  ORDER BY predicted_at DESC
+  LIMIT 1
+) d ON true
 """
 
 # DISTINCT ON keeps one point per reported position, taking the freshest snapshot for it.
@@ -251,6 +268,16 @@ class PgStore:
             row = conn.execute(_AIRCRAFT_SQL, (icao24,)).fetchone()
         if row is None:
             return None
+        destination = None
+        if row[21] is not None:
+            destination = AircraftDestination(
+                predicted_at=row[21],
+                method=str(row[22]),
+                candidates=tuple(
+                    DestinationCandidate(icao=str(candidate["icao"]), p=float(candidate["p"]))
+                    for candidate in (row[23] or [])
+                ),
+            )
         return AircraftDetail(
             snapshot_time=row[0],
             state=_state_row(row[1:13]),
@@ -262,6 +289,7 @@ class PgStore:
             flight_first_seen=row[18],
             dep_icao=_as_str(row[19]),
             dep_source=_as_str(row[20]),
+            destination=destination,
         )
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]:
