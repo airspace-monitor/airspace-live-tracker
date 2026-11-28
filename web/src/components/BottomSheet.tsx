@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { TabId } from '../lib/panels'
 import { PanelStack } from './PanelStack'
 import { Tabs } from './Tabs'
@@ -7,12 +6,18 @@ interface BottomSheetProps {
   active: TabId
   onChange: (tab: TabId) => void
   onLocate?: (lon: number, lat: number) => void
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
 }
 
 /** The under-900px layout: the side panel becomes a collapsible sheet above the footer. */
-export function BottomSheet({ active, onChange, onLocate }: BottomSheetProps) {
-  const [expanded, setExpanded] = useState(true)
-
+export function BottomSheet({
+  active,
+  onChange,
+  onLocate,
+  expanded,
+  onExpandedChange,
+}: BottomSheetProps) {
   return (
     <section
       aria-label="Panels"
@@ -22,7 +27,7 @@ export function BottomSheet({ active, onChange, onLocate }: BottomSheetProps) {
     >
       <button
         type="button"
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => onExpandedChange(!expanded)}
         aria-expanded={expanded}
         aria-controls="sheet-panels"
         aria-label={expanded ? 'Collapse panels' : 'Expand panels'}

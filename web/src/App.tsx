@@ -18,10 +18,16 @@ function MapFallback() {
 export default function App() {
   const [tab, setTab] = useState<TabId>(DEFAULT_TAB)
   const [focus, setFocus] = useState<MapFocus | null>(null)
+  const [sheetExpanded, setSheetExpanded] = useState(true)
   const desktop = useMediaQuery('(min-width: 900px)')
-  const locate = useCallback((lon: number, lat: number) => {
-    setFocus({ lon, lat, nonce: Date.now() })
-  }, [])
+  const locate = useCallback(
+    (lon: number, lat: number) => {
+      setFocus({ lon, lat, nonce: Date.now() })
+      // Get the sheet out of the way so the fly-to target is visible.
+      if (!desktop) setSheetExpanded(false)
+    },
+    [desktop],
+  )
   useLiveStream()
 
   return (
@@ -44,7 +50,13 @@ export default function App() {
         {desktop ? (
           <SidePanel active={tab} onChange={setTab} onLocate={locate} />
         ) : (
-          <BottomSheet active={tab} onChange={setTab} onLocate={locate} />
+          <BottomSheet
+            active={tab}
+            onChange={setTab}
+            onLocate={locate}
+            expanded={sheetExpanded}
+            onExpandedChange={setSheetExpanded}
+          />
         )}
       </main>
 

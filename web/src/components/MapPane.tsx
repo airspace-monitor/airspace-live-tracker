@@ -36,6 +36,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
   const lastSnapshotRef = useRef<string | null>(null)
   const { data } = useLiveSnapshot()
   const [selected, setSelected] = useState<Aircraft | null>(null)
+  const [zoom, setZoom] = useState(4)
   const track = useAircraftTrack(selected?.icao24 ?? null)
 
   const aircraft = useMemo(() => (data ? parseAircraft(data) : []), [data])
@@ -149,6 +150,10 @@ export default function MapPane({ focus = null }: MapPaneProps) {
     mapRef.current = map
     if (focusRef.current) flyTo(focusRef.current)
 
+    const updateZoom = () => setZoom(map.getZoom())
+    map.on('zoomend', updateZoom)
+    updateZoom()
+
     const overlay = new MapboxOverlay({
       interleaved: false,
       useDevicePixels: pixelRatio,
@@ -172,6 +177,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
 
     return () => {
       map.off('click', onClick)
+      map.off('zoomend', updateZoom)
       map.getCanvasContainer().style.cursor = ''
       mapRef.current = null
       overlayRef.current = null
@@ -184,7 +190,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
       <div ref={containerRef} className="h-full w-full" />
 
       <div className="pointer-events-none absolute left-3 top-3 z-20 rounded border border-border bg-panel px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted">
-        Europe · zoom 4
+        Europe · zoom {Math.round(zoom)}
       </div>
 
       {liveSelected ? (
