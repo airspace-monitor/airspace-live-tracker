@@ -9,6 +9,10 @@ from dagster import Definitions
 from orchestrator.aggregates import agg_backfill_refresh, agg_backfill_refresh_schedule
 from orchestrator.backup import backup, backup_schedule
 from orchestrator.carbon import carbon_readings_record, carbon_readings_record_schedule
+from orchestrator.destinations import (
+    destination_inference,
+    destination_inference_schedule,
+)
 from orchestrator.gaps import collector_gap_check, collector_gap_check_schedule
 from orchestrator.labels import flight_labels_merge, flight_labels_merge_schedule
 from orchestrator.metar import metar_fetch, metar_fetch_schedule
@@ -22,6 +26,7 @@ defs = Definitions(
         backup,
         carbon_readings_record,
         collector_gap_check,
+        destination_inference,
         flight_labels_merge,
         flights_sessionizer,
         metar_fetch,
@@ -33,6 +38,7 @@ defs = Definitions(
         backup_schedule,
         carbon_readings_record_schedule,
         collector_gap_check_schedule,
+        destination_inference_schedule,
         flight_labels_merge_schedule,
         flights_sessionizer_schedule,
         metar_fetch_schedule,

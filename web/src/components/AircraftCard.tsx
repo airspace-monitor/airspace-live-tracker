@@ -70,9 +70,16 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
 
       <div className="mt-3 space-y-2 border-t border-border pt-2">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-wider text-muted">
-            Likely destination
-          </p>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-mono text-[9px] uppercase tracking-wider text-muted">
+              Likely destination
+            </p>
+            {data?.destination ? (
+              <span className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                estimate
+              </span>
+            ) : null}
+          </div>
           {data?.destination ? (
             <ul className="mt-1 space-y-1">
               {data.destination.candidates.slice(0, 3).map((candidate) => (

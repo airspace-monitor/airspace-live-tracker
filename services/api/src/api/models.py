@@ -75,6 +75,23 @@ class Stats:
 
 
 @dataclass(frozen=True, slots=True)
+class DestinationCandidate:
+    """One route-lookup destination and its historical share for the callsign."""
+
+    icao: str
+    p: float
+
+
+@dataclass(frozen=True, slots=True)
+class AircraftDestination:
+    """The latest `ml.dest_predictions` row for the aircraft's active flight."""
+
+    predicted_at: datetime
+    method: str
+    candidates: tuple[DestinationCandidate, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class AircraftDetail:
     """`GET /aircraft/{icao24}`. The enrichment fields stay NULL until `ref` and `core` fill."""
 
@@ -88,6 +105,7 @@ class AircraftDetail:
     flight_first_seen: datetime | None
     dep_icao: str | None
     dep_source: str | None
+    destination: AircraftDestination | None = None
 
 
 @dataclass(frozen=True, slots=True)

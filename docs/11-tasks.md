@@ -5,7 +5,7 @@ The working task list for the whole application, by milestone ([10](10-roadmap.m
 Status: ✅ done · 🟡 in progress · ⬜ to do · ⛔ blocked (the note says on what).
 Track: **A** = data platform, **B** = product & ML ([work split](10-roadmap.md#work-split)). Track A is owned by Dániel, Track B by Alek.
 
-*Last updated: 2026-11-27.*
+*Last updated: 2026-11-28.*
 
 ## What exists now
 
@@ -153,7 +153,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 | M4.6 | ETA training data, features, baselines B0 and B1 | B | ⬜ | |
 | M4.7 | ETA LightGBM quantile models; weekly `train_eta`; promotion rule | B | ⬜ | |
 | M4.8 | ETA inference in the stream-worker; `/arrivals`; arrivals board | B | ⬜ | |
-| M4.9 | `destination_inference` (route lookup); top-3 in the aircraft card | B | ⬜ | |
+| M4.9 | `destination_inference` (route lookup); top-3 in the aircraft card | B | ✅ | `services/orchestrator` job every 5 min joins active `core.flights` to `ref.callsign_routes`, writes top-3 shares to `ml.dest_predictions`; public-api returns the latest prediction and the card renders the bars with an “estimate” label. M4.10 evaluates accuracy. |
 | M4.10 | Destination accuracy vs the nearest-airport baseline; model cards | B | ⬜ | |
 
 ## M5 · LLM (weeks 5–7)

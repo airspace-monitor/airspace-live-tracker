@@ -450,6 +450,44 @@ END $$;
 SQL
 echo "routes_refresh test passed"
 
+# destination_inference (M4.9): an active RTE1 flight gets RTE1's top two routes, and replaying the
+# same tick updates the same prediction row instead of appending another one.
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO core.flights
+  (flight_id, icao24, callsign, first_seen, last_seen, status, n_points)
+VALUES
+  ('0192f0c4-0000-7000-8000-0000000000d9', 'd00001', 'RTE1',
+   '2026-11-26 10:00Z', '2026-11-26 11:00Z', 'active', 10);
+SQL
+dest_window='{"ops": {"destination_inference_op": {"config": {"window_end": "2026-11-26T12:00:00+00:00"}}}}'
+echo "$dest_window" | dc exec -T dagster-code sh -c 'cat > /tmp/dest_window.yaml'
+for _ in 1 2; do
+  dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j destination_inference \
+    -c /tmp/dest_window.yaml >/dev/null
+done
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT candidates FROM ml.dest_predictions
+      WHERE flight_id = '0192f0c4-0000-7000-8000-0000000000d9')
+     IS DISTINCT FROM '[{"icao":"LOWW","p":0.75},{"icao":"LZIB","p":0.25}]'::jsonb THEN
+    RAISE EXCEPTION 'unexpected destination candidates: %',
+      (SELECT candidates FROM ml.dest_predictions
+       WHERE flight_id = '0192f0c4-0000-7000-8000-0000000000d9');
+  END IF;
+  IF (SELECT count(*) FROM ml.dest_predictions
+      WHERE flight_id = '0192f0c4-0000-7000-8000-0000000000d9') <> 1 THEN
+    RAISE EXCEPTION 'destination_inference was not idempotent';
+  END IF;
+  IF (SELECT count(*) FROM ops.job_runs
+      WHERE job = 'destination_inference' AND status = 'ok') <> 2 THEN
+    RAISE EXCEPTION 'expected two successful destination_inference runs';
+  END IF;
+END $$;
+DELETE FROM core.flights WHERE flight_id = '0192f0c4-0000-7000-8000-0000000000d9';
+SQL
+echo "destination_inference test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.
