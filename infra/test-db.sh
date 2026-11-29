@@ -590,7 +590,8 @@ BEGIN
   IF (SELECT array_agg(value ORDER BY check_name) FROM ops.dq_results
       WHERE check_name IN ('null_position_rate', 'slot_coverage', 'snapshot_gap', 'staleness'))
      IS DISTINCT FROM ARRAY[0.2, 0.75, 990, 40]::double precision[] THEN
-    RAISE EXCEPTION 'unexpected dq values';
+    RAISE EXCEPTION 'unexpected dq values: %', (SELECT array_agg((check_name, value)::text ORDER BY check_name)
+      FROM ops.dq_results);
   END IF;
   IF (SELECT count(*) FROM core.events WHERE kind = 'dq_fail') <> 3 THEN
     RAISE EXCEPTION 'expected 3 dq_fail events, got %', (SELECT count(*) FROM core.events WHERE kind = 'dq_fail');

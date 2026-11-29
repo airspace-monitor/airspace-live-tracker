@@ -32,7 +32,9 @@ def test_grade_thresholds() -> None:
 
 def test_an_hour_has_40_slots() -> None:
     assert len(window_slots(START, END)) == 40
-    assert len(window_slots(at(10), END)) == 39  # the first slot started before the window
+    # Off the grid: still 40, starting with the slot that holds the window start.
+    slots = window_slots(at(10), at(3610))
+    assert (len(slots), slots[0]) == (40, START)
 
 
 def test_slot_coverage_counts_each_slot_once() -> None:

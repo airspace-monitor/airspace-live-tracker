@@ -68,13 +68,13 @@ def grade(
 
 
 def window_slots(start: datetime, end: datetime) -> list[datetime]:
-    """The 90 s grid slots that start in `[start, end)`."""
+    """The 90 s grid slots from the one holding `start` up to the one holding `end` (excluded):
+    40 for any hour. A request made at the window start belongs to a slot that began just
+    before it, and still counts."""
     step = timedelta(seconds=CADENCE_S)
-    slot = slot_of(start)
-    if slot < start:
-        slot += step
+    slot, last = slot_of(start), slot_of(end)
     slots = []
-    while slot < end:
+    while slot < last:
         slots.append(slot)
         slot += step
     return slots
