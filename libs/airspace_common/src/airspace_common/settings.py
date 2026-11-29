@@ -103,6 +103,9 @@ class JobsSettings(BaseSettings):
     metar_url: str = "https://aviationweather.gov/api/data/metar"
     # `ref_refresh` reads its files from this directory instead of the internet (CI).
     ref_source_dir: str | None = None
+    # CPU power per core for CodeCarbon's estimate (MK.5): an Ampere Altra Q80-30 is 250 W TDP
+    # over 80 cores. The A1 VM has no power counters, so energy is CPU time × this figure.
+    carbon_watts_per_core: float = Field(default=3.125, gt=0)
 
 
 class CarbonSignalSettings(BaseSettings):

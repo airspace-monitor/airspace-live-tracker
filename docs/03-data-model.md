@@ -89,7 +89,15 @@ CREATE TABLE ops.job_runs (
   finished_at  timestamptz,
   status       text NOT NULL CHECK (status IN ('running', 'ok', 'failed')),
   rows_out     integer,
-  error        text
+  error        text,
+  -- MK.5: estimated energy (CodeCarbon, CPU-load model), the intensity in ops.carbon_readings
+  -- when the run ended, and their product; NULL when not measured
+  energy_kwh   double precision,
+  intensity_g_kwh real,
+  gco2e        double precision,
+  -- MK.6: a run the carbon-aware sensor deferred keeps its nominal tick and that tick's intensity
+  nominal_at   timestamptz,
+  nominal_intensity_g_kwh real
 );
 
 CREATE TABLE ops.dq_results (

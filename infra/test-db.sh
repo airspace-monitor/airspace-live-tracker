@@ -728,6 +728,25 @@ END $$;
 SQL
 echo "ingest.replay test passed"
 
+# Job emissions (MK.5): the runs above were measured. The events_rebuild runs (seconds ago) see the
+# carbon reading the carbon_readings_record test stored, so they also get an intensity and gCO2e.
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM ops.job_runs WHERE job IN ('dq_checks', 'events_rebuild', 'flights_rebuild')
+             AND (energy_kwh IS NULL OR energy_kwh <= 0)) THEN
+    RAISE EXCEPTION 'job runs without an energy estimate: %', (SELECT array_agg((job, energy_kwh)::text)
+      FROM ops.job_runs WHERE job IN ('dq_checks', 'events_rebuild', 'flights_rebuild'));
+  END IF;
+  IF EXISTS (SELECT 1 FROM ops.job_runs WHERE job = 'events_rebuild'
+             AND (intensity_g_kwh IS NULL OR abs(gco2e - energy_kwh * intensity_g_kwh) > 1e-6 * gco2e)) THEN
+    RAISE EXCEPTION 'events_rebuild runs without gCO2e: %', (SELECT array_agg((energy_kwh, intensity_g_kwh, gco2e)::text)
+      FROM ops.job_runs WHERE job = 'events_rebuild');
+  END IF;
+END $$;
+SQL
+echo "job emissions test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.
