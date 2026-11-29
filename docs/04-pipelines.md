@@ -146,7 +146,7 @@ Each run is measured with CodeCarbon in process mode (MK.5, [ADR-0006](adr/0006-
 | `llm_briefing` | every 30 min at :01, :31 | the 30 min that just ended | facts queries ([07](07-llm.md)) | `llm.briefings` |
 | `collector_gap_check` | every 5 min | last 2 h | `ops.ingest_batches` | `core.events` |
 | `carbon_readings_record` | every 5 min | the 5 min ending at the tick | carbon-signal ([05](05-api-contract.md#carbon-signal-cluster-internal)) | `ops.carbon_readings` |
-| `dq_checks` | hourly at :20 | last hour | `raw`, `ops` | `ops.dq_results`, `core.events` |
+| `dq_checks` | hourly at :20 (every 3 h in eco mode) | last hour (3 h in eco mode) | `raw`, `ops` | `ops.dq_results`, `core.events` |
 | `ref_refresh` | monthly, 1st at 01:00 | n/a (full reload) | OurAirports, OpenSky aircraft DB, OpenFlights, Natural Earth | `ref.*` except `callsign_routes` |
 | `train_eta` | weekly Sun 03:00 | all labelled arrivals up to Sat 00:00 | Postgres extracts via DuckDB | MLflow, `ops.model_runs` |
 | `backup` | daily 04:00, deferrable by 12 h ¹ | n/a | database | Cloudflare R2 |
@@ -310,6 +310,7 @@ Grafana shows them as a traffic-light table. Every `fail` also inserts a `dq_fai
 - Slots and snapshots are the window's successful `states_global` batches by `requested_at`. `snapshot_gap` counts from the last snapshot before the window (or the window start) up to the window end, so a collector that stops mid-hour fails.
 - A check without data passes with no value (for example `credits_remaining` when no reset is seen in the last 48 h), except `aircraft_count_range`, which fails without a snapshot.
 - `flight_lists_loaded` runs in the hourly window that contains 19:00 UTC.
+- **Eco mode** (`ops.carbon_mode`, MK.6): the schedule runs every 3 h, at 01:20, 04:20, …, 22:20 UTC, over the 3 h ending at the tick, so every hour is still checked and the 19:20 run still holds 19:00. Rates (`slot_coverage`, credits) are per window length. If the mode cannot be read, it runs hourly.
 
 The **weekly collection target** ([00](00-overview.md#success-criteria)) is computed the same way as `slot_coverage`, over 7 days.
 

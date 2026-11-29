@@ -71,7 +71,7 @@ def test_credits_projection_from_the_last_reset() -> None:
     left, details = project_credits(history, START, END)
     hours = (datetime(2026, 11, 29, 16, 10, tzinfo=UTC) - END).total_seconds() / 3600
     assert details["next_reset"] == "2026-11-29T16:10:00+00:00"
-    assert left == pytest.approx(history[-1][1] - 156 * hours)  # 39 drops of 4 in the window
+    assert left == pytest.approx(history[-1][1] - 160 * hours)  # 4 credits every 90 s
 
 
 def test_credits_without_a_reset_have_no_projection() -> None:
@@ -86,3 +86,32 @@ def test_flight_lists_are_checked_in_the_window_containing_19_00() -> None:
     s = datetime(2026, 11, 29, 19, 0, tzinfo=UTC)
     assert flight_lists_day(s, s + timedelta(hours=1)) is not None
     assert flight_lists_day(s - timedelta(hours=1), s) is None
+
+
+def test_eco_mode_checks_every_3_hours_over_3_hours() -> None:
+    from orchestrator.dq import scheduled_window
+
+    tick = datetime(2026, 11, 30, 19, 20, tzinfo=UTC)
+    assert scheduled_window(tick, "normal") == (tick - timedelta(hours=1), tick)
+    assert scheduled_window(tick, "eco") == (tick - timedelta(hours=3), tick)
+    assert scheduled_window(tick.replace(hour=20), "eco") is None
+    assert scheduled_window(tick.replace(hour=21), "eco") is None
+    # The 19:20 eco run still contains 19:00, so the flight lists are checked.
+    assert flight_lists_day(*scheduled_window(tick, "eco")) is not None
+
+
+def test_slot_coverage_over_3_hours_has_120_slots() -> None:
+    assert len(window_slots(START, START + timedelta(hours=3))) == 120
+
+
+def test_credit_rate_uses_the_window_length() -> None:
+    reset = START - timedelta(hours=10)
+    history = [(reset - timedelta(seconds=90), 10), (reset, 4000)]
+    t, credits = reset + timedelta(seconds=90), 3996
+    while t < START + timedelta(hours=3):
+        history.append((t, credits))
+        t += timedelta(seconds=90)
+        credits -= 4
+    one_h, _ = project_credits(history, START + timedelta(hours=2), START + timedelta(hours=3))
+    three_h, _ = project_credits(history, START, START + timedelta(hours=3))
+    assert one_h == pytest.approx(three_h, rel=0.02)  # same 160/h rate either way
