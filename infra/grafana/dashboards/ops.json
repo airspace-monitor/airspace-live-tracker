@@ -473,6 +473,82 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 12,
+      "title": "Data quality (latest result per check)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT DISTINCT ON (check_name) check_name AS check, status, round(value::numeric, 4) AS value, threshold, checked_at, details FROM ops.dq_results ORDER BY check_name, checked_at DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "pass": {
+                        "text": "pass",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "warn": {
+                        "text": "warn",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "fail": {
+                        "text": "fail",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
     }
   ],
   "templating": {

@@ -284,12 +284,17 @@ The job runs in the dagster-code container as the read-only `backup` role ([D8](
 | `ingest_lag` | p95 `late_seconds` of live batches | warn > 30 s |
 | `null_position_rate` | Share of state vectors without lat/lon | warn > 10% |
 | `aircraft_count_range` | Latest snapshot has 3,000–20,000 states | fail outside |
-| `physical_bounds` | Rows with altitude ∉ [−500, 20,000] m or velocity > 400 m/s | warn > 0.1% |
+| `physical_bounds` | Rows with altitude ∉ [−500, 20,000] m or velocity > 400 m/s | warn > 0.5% (normal rate about 0.2%, [D19](11-tasks.md#decided-while-building)) |
 | `staleness` | Median `snapshot_time − last_contact` | warn > 30 s |
 | `credits_remaining` | Projected quota left at the next reset at the current rate. The reset time is taken from the data: the last time `credits_remaining` jumped back up, plus 24 h (about 16:10 UTC, [02](02-data-sources.md)) | warn < 0 |
 | `flight_lists_loaded` | Daily at 19:00: yesterday has 12 successful `flights_all` windows | fail otherwise |
 
 Grafana shows them as a traffic-light table. Every `fail` also inserts a `dq_fail` event.
+
+- Each run writes one row per check with `checked_at` = the window end; a rerun replaces the rows and never duplicates an event. `threshold` is the limit that was crossed, else the warn limit.
+- Slots and snapshots are the window's successful `states_global` batches by `requested_at`. `snapshot_gap` counts from the last snapshot before the window (or the window start) up to the window end, so a collector that stops mid-hour fails.
+- A check without data passes with no value (for example `credits_remaining` when no reset is seen in the last 48 h), except `aircraft_count_range`, which fails without a snapshot.
+- `flight_lists_loaded` runs in the hourly window that contains 19:00 UTC.
 
 The **weekly collection target** ([00](00-overview.md#success-criteria)) is computed the same way as `slot_coverage`, over 7 days.
 
