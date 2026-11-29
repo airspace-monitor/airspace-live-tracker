@@ -67,6 +67,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 | D15 | The server runs on single-node k3s on the existing VM, and the Pi stays a Docker edge node outside the cluster. Compose stays for local dev and CI. Carbon-aware behaviour shifts heavy jobs in time and switches eco profiles instead of moving work between nodes | The course feedback asked for cloud aspects beyond one Compose setup. Oracle's Always Free A1 allowance is now 2 OCPU / 12 GB per tenancy, all used by this VM, so a second free node is impossible; OKE could not include the Pi. Only the collector could run on the Pi, and it must not break ([ADR-0005](adr/0005-single-node-k3s.md), decided 2026-11-22) |
 | D16 | A flight opens at its first airborne point; points on the ground with no open flight are only context (the one just before a takeoff sets the observed departure). Ground points after a landing still extend the arriving flight, so `completed` and `on_ground` arrivals are unchanged | Following the spec literally made every aircraft seen only on the ground (parked or taxiing) a flight: 1,594 aircraft in 6 h on the VM on 2026-11-25, ~6,000 extra rows a day beside ~24,000 real flights, which training and the aircraft card would have to filter out (decided 2026-11-25) |
 | D17 | `routes_refresh` builds routes from the OpenSky flight lists only; the Zenodo fallback is dropped. Callsigns without a flight-list entry in the last 28 days get no route | By M3.5 the VM held 28 days of flight lists (since 2026-10-28, 1.26M flights, 197k callsigns with an arrival), the whole window the job reads, so the fallback would barely be used; it would add a one-off Parquet conversion, a licence question (Q2) and 2019–2022 COVID-era routes. The `zenodo` value stays allowed in the schema but is not written (decided 2026-11-25) |
+| D18 | The anomaly baseline counts a bucket with ≥ 5 global snapshots in which a cell has no `agg.traffic_h3_15m` row as density 0; buckets with fewer snapshots are left out. `n_weeks` counts weeks in which the cell had traffic at that hour | The aggregate only stores cells with traffic. Using its rows alone would give quiet cells the median of their busy buckets and could never show a cell going empty as `low`. Leaving thin buckets out keeps collector outages from looking like quiet traffic (decided 2026-11-29) |
 
 ## M0 · Foundations (weeks 0–1)
 
@@ -145,7 +146,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
-| M4.1 | `baseline_recompute` | A | ⬜ | Needs ≥ 3 weeks of data for full baselines |
+| M4.1 | `baseline_recompute` | A | ✅ | 2026-11-29: daily 02:00 over the 28 days before today. Median and MAD per (cell, hour of week) with empty buckets as 0 and thin buckets left out ([D18](#decided-while-building)); replaced in one transaction, refuses a rebuild that halves the table. `infra/test-db.sh` checks the statistics, a rerun and the refusal |
 | M4.2 | `anomaly_scoring`: scoring, persistence, clusters, events | B | ⬜ | |
 | M4.3 | `/anomalies` endpoint and heatmap layer with legend | B | ⬜ | |
 | M4.4 | Anomaly evaluation (synthetic injection, events/day) and model card | B | ⬜ | |

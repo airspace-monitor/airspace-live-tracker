@@ -171,6 +171,14 @@ For each finalized `core.flights` row whose `first_seen` is in the window, find 
 - The window is yesterday because the collector fetches yesterday's flight lists at 06:00. A run that finds no list (late upload) labels nothing and can be re-run by hand for that day.
 - `rows_out` is the number of flights whose labels changed, so a replay records 0.
 
+### `baseline_recompute`
+
+Rebuilds `agg.baseline_h3_how` from the window's `agg.traffic_h3_15m` and `agg.coverage_15m` (model: [06](06-ml.md#1--unusual-traffic-anomaly-detection)).
+
+- Counted buckets: `n_global_snapshots ≥ 5`. Thinner buckets are collector outages and are left out.
+- For each (cell, hour of week) the values are the densities of its counted buckets, with 0 for each counted bucket where the cell had no row ([D18](11-tasks.md#decided-while-building)). Median and MAD are computed in the job.
+- The table is replaced in one transaction; a rebuild with under half the stored rows is refused. `rows_out` is the number of rows.
+
 ### `routes_refresh`
 
 Rebuilds `ref.callsign_routes` from the window's `raw.opensky_flights` rows with a callsign and a non-NULL `est_arr_icao` ([D17](11-tasks.md#decided-while-building)).
