@@ -4,6 +4,10 @@ Every hour at :20 over the hour ending at the tick. Each check writes one `ops.d
 keyed by (check, `checked_at` = window end), so a rerun replaces the same rows. Every `fail`
 also inserts a `dq_fail` event; its key holds `checked_at`, so a rerun never duplicates it.
 `flight_lists_loaded` runs only in the window that contains 19:00 UTC.
+
+In eco mode (`ops.carbon_mode`, MK.6) the schedule runs every 3 h instead, at 01:20, 04:20, …,
+19:20, 22:20 UTC, over the 3 h ending at the tick, so no hour goes unchecked and the 19:20 run
+still sees 19:00. If the mode cannot be read the schedule runs hourly.
 """
 
 import math
@@ -19,6 +23,7 @@ from dagster import (
     OpExecutionContext,
     RunRequest,
     ScheduleEvaluationContext,
+    SkipReason,
     job,
     op,
     schedule,
@@ -126,7 +131,11 @@ def project_credits(
         for (_, before), (_, after) in zip(in_window, in_window[1:], strict=False)
     )
     hours_left = (reset_at - end).total_seconds() / 3600
-    left = history[-1][1] - spent / (WINDOW.total_seconds() / 3600) * hours_left
+    # The rate over the time the window's readings span (n readings make n - 1 intervals).
+    span_h = (in_window[-1][0] - in_window[0][0]).total_seconds() / 3600 if in_window else 0
+    if span_h <= 0:
+        return None, {"reason": "not enough credit readings in the window"}
+    left = history[-1][1] - spent / span_h * hours_left
     return left, {
         "credits_now": history[-1][1],
         "spent_last_hour": spent,
@@ -294,8 +303,38 @@ def dq_checks() -> None:
     dq_checks_op()
 
 
+ECO_EVERY_H = 3
+
+
 def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
     return tick - WINDOW, tick
+
+
+def scheduled_window(tick: datetime, mode: str) -> tuple[datetime, datetime] | None:
+    """The window a tick checks, or None when eco mode skips it."""
+    if mode != "eco":
+        return window_for_tick(tick)
+    if tick.hour % ECO_EVERY_H != 1:
+        return None
+    return tick - ECO_EVERY_H * WINDOW, tick
+
+
+def current_mode(settings: JobsSettings) -> str:
+    """The carbon-controller's mode; 'normal' when it cannot be read (fail safe: run hourly)."""
+    try:
+        with psycopg.connect(
+            host=settings.jobs_db_host,
+            user="jobs",
+            dbname="airspace",
+            password=settings.jobs_password.get_secret_value(),
+            connect_timeout=5,
+        ) as conn:
+            row = conn.execute(
+                "SELECT mode FROM ops.carbon_mode ORDER BY since DESC LIMIT 1"
+            ).fetchone()
+        return str(row[0]) if row else "normal"
+    except Exception:
+        return "normal"
 
 
 @schedule(
@@ -304,9 +343,12 @@ def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
     execution_timezone="UTC",
     default_status=DefaultScheduleStatus.RUNNING,
 )
-def dq_checks_schedule(context: ScheduleEvaluationContext) -> RunRequest:
-    tick = context.scheduled_execution_time or datetime.now(UTC)
-    start, end = window_for_tick(tick.astimezone(UTC))
+def dq_checks_schedule(context: ScheduleEvaluationContext) -> RunRequest | SkipReason:
+    tick = (context.scheduled_execution_time or datetime.now(UTC)).astimezone(UTC)
+    span = scheduled_window(tick, current_mode(JobsSettings()))
+    if span is None:
+        return SkipReason("eco mode: data-quality checks run every 3 h")
+    start, end = span
     window = {"window_start": start.isoformat(), "window_end": end.isoformat()}
     return RunRequest(
         run_key=window["window_end"],
