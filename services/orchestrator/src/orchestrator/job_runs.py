@@ -23,6 +23,14 @@ from airspace_common.settings import JobsSettings
 log = logging.getLogger(__name__)
 
 READING_MAX_AGE = "15 minutes"  # carbon_readings_record writes every 5 min
+# Set by the carbon deferral sensor (MK.6) on runs it launched after their nominal tick.
+NOMINAL_TAG = "carbon/nominal_at"
+
+
+def nominal_at(tags: dict[str, str]) -> datetime | None:
+    """The nominal tick of a run the carbon sensor deferred, from its Dagster tags."""
+    raw = tags.get(NOMINAL_TAG)
+    return datetime.fromisoformat(raw) if raw else None
 
 
 class EnergyMeter(Protocol):
@@ -77,18 +85,33 @@ class Run:
     rows_out: int | None = field(default=None)
 
 
-def _record_emissions(conn: psycopg.Connection, run_id: int, energy: float | None) -> None:
+def _intensity_at(conn: psycopg.Connection, at: datetime | None) -> float | None:
+    row = conn.execute(
+        "SELECT intensity_g_kwh FROM ops.carbon_readings"
+        " WHERE ts <= coalesce(%(at)s, now())"
+        f" AND ts > coalesce(%(at)s, now()) - interval '{READING_MAX_AGE}'"
+        " ORDER BY ts DESC LIMIT 1",
+        {"at": at},
+    ).fetchone()
+    return float(row[0]) if row else None
+
+
+def _record_emissions(
+    conn: psycopg.Connection, run_id: int, energy: float | None, nominal: datetime | None
+) -> None:
     try:
-        row = conn.execute(
-            "SELECT intensity_g_kwh FROM ops.carbon_readings"
-            f" WHERE ts <= now() AND ts > now() - interval '{READING_MAX_AGE}'"
-            " ORDER BY ts DESC LIMIT 1"
-        ).fetchone()
-        intensity = float(row[0]) if row else None
+        intensity = _intensity_at(conn, None)
         conn.execute(
-            "UPDATE ops.job_runs SET energy_kwh = %s, intensity_g_kwh = %s, gco2e = %s"
-            " WHERE run_id = %s",
-            (energy, intensity, gco2e(energy, intensity), run_id),
+            "UPDATE ops.job_runs SET energy_kwh = %s, intensity_g_kwh = %s, gco2e = %s,"
+            " nominal_at = %s, nominal_intensity_g_kwh = %s WHERE run_id = %s",
+            (
+                energy,
+                intensity,
+                gco2e(energy, intensity),
+                nominal,
+                _intensity_at(conn, nominal) if nominal else None,
+                run_id,
+            ),
         )
     except psycopg.Error:
         log.warning("could not record the run's emissions", exc_info=True)
@@ -102,6 +125,7 @@ def recorded_run(
     window_end: datetime,
     autocommit: bool = False,
     meter: EnergyMeter | None = None,
+    nominal: datetime | None = None,
 ) -> Iterator[Run]:
     """Connects as `jobs`, marks the run `running`, and yields a connection whose work commits
     in one transaction (or statement by statement with `autocommit`, for procedures such as
@@ -138,11 +162,11 @@ def recorded_run(
                 " WHERE run_id = %s",
                 (f"{type(exc).__name__}: {exc}"[:2000], run_id),
             )
-            _record_emissions(log_conn, run_id, meter.stop())
+            _record_emissions(log_conn, run_id, meter.stop(), nominal)
             raise
         log_conn.execute(
             "UPDATE ops.job_runs SET status = 'ok', finished_at = now(), rows_out = %s"
             " WHERE run_id = %s",
             (run.rows_out, run_id),
         )
-        _record_emissions(log_conn, run_id, meter.stop())
+        _record_emissions(log_conn, run_id, meter.stop(), nominal)

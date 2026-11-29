@@ -7,9 +7,10 @@ milestone builds them.
 from dagster import Definitions
 
 from orchestrator.aggregates import agg_backfill_refresh, agg_backfill_refresh_schedule
-from orchestrator.backup import backup, backup_schedule
-from orchestrator.baseline import baseline_recompute, baseline_recompute_schedule
+from orchestrator.backup import backup
+from orchestrator.baseline import baseline_recompute
 from orchestrator.carbon import carbon_readings_record, carbon_readings_record_schedule
+from orchestrator.carbon_sensor import carbon_deferral_sensor
 from orchestrator.destinations import (
     destination_inference,
     destination_inference_schedule,
@@ -21,7 +22,7 @@ from orchestrator.labels import flight_labels_merge, flight_labels_merge_schedul
 from orchestrator.metar import metar_fetch, metar_fetch_schedule
 from orchestrator.rebuild import flights_rebuild
 from orchestrator.ref_refresh import ref_refresh, ref_refresh_schedule
-from orchestrator.routes import routes_refresh, routes_refresh_schedule
+from orchestrator.routes import routes_refresh
 from orchestrator.sessionizer import flights_sessionizer, flights_sessionizer_schedule
 
 defs = Definitions(
@@ -41,10 +42,9 @@ defs = Definitions(
         ref_refresh,
         routes_refresh,
     ],
+    sensors=[carbon_deferral_sensor],
     schedules=[
         agg_backfill_refresh_schedule,
-        backup_schedule,
-        baseline_recompute_schedule,
         carbon_readings_record_schedule,
         collector_gap_check_schedule,
         destination_inference_schedule,
@@ -53,6 +53,5 @@ defs = Definitions(
         flights_sessionizer_schedule,
         metar_fetch_schedule,
         ref_refresh_schedule,
-        routes_refresh_schedule,
     ],
 )

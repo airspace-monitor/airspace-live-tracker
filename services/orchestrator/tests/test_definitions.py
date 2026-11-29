@@ -16,3 +16,12 @@ def test_every_schedule_starts_running() -> None:
     assert schedules
     for s in schedules:
         assert s.default_status == DefaultScheduleStatus.RUNNING, s.name
+
+
+def test_every_sensor_starts_running() -> None:
+    from dagster import DefaultSensorStatus
+
+    sensors = list(defs.sensors or [])
+    assert sensors
+    for s in sensors:
+        assert s.default_status == DefaultSensorStatus.RUNNING, s.name
