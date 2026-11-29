@@ -488,6 +488,68 @@ DELETE FROM core.flights WHERE flight_id = '0192f0c4-0000-7000-8000-0000000000d9
 SQL
 echo "destination_inference test passed"
 
+# baseline_recompute (M4.1) over a 28-day window starting on a Monday 5-6 weeks ago (recent enough
+# for raw retention). Monday 10:00-11:00 (hour of week 10) has 5 snapshots per bucket in weeks 0-2
+# and 2 in week 3 (an outage, left out). Cell A has densities 1, 2, 3 in weeks 0-2 except an empty
+# last bucket in week 2 (a zero): median 2, MAD 1, 3 weeks; its week-3 density 10 is ignored. Cell B
+# has density 2 in week 0 only, so 4 busy and 8 empty buckets: median 0, MAD 0, 1 week. The stale
+# row is replaced; a rerun is the same; an empty window is refused.
+base_start=$(date -u -d "$(date -u +%F) -$(( $(date -u +%u) - 1 + 35 )) days" +%F)
+base_end=$(date -u -d "$base_start +28 days" +%F)
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 -v start="$base_start" -v end="$base_end" <<'SQL'
+INSERT INTO agg.baseline_h3_how VALUES (1, 0, 9, 9, 4, now());
+CREATE TEMP TABLE snaps AS
+SELECT ((:'start'::date + 7 * w) + time '10:00' + make_interval(mins => 15 * b, secs => 90 * s))
+         AT TIME ZONE 'UTC' AS t, w, b
+FROM generate_series(0, 3) w, generate_series(0, 3) b, generate_series(0, 4) s
+WHERE w < 3 OR s < 2;
+INSERT INTO ops.ingest_batches (batch_id, collector_id, query_kind, requested_at, snapshot_time, http_status)
+SELECT gen_random_uuid(), 'test-01', 'states_global', t, t, 200 FROM snaps;
+INSERT INTO raw.state_vectors (snapshot_time, icao24, batch_id, h3_r4, on_ground, baro_altitude_m)
+SELECT s.t, c.tag || lpad(k::text, 4, '0'), '00000000-0000-7000-8000-0000000000f4', c.cell, false, 10000
+FROM snaps s
+CROSS JOIN LATERAL (VALUES
+  ('ba', 595183493020581887, CASE s.w WHEN 0 THEN 1 WHEN 1 THEN 2 WHEN 2 THEN CASE WHEN s.b < 3 THEN 3 ELSE 0 END ELSE 10 END),
+  ('bb', 595003156912406527, CASE WHEN s.w = 0 THEN 2 ELSE 0 END)
+) AS c(tag, cell, d)
+CROSS JOIN LATERAL generate_series(1, c.d) k;
+CALL refresh_continuous_aggregate('agg.traffic_h3_15m', :'start'::date::timestamp AT TIME ZONE 'UTC',
+                                  :'end'::date::timestamp AT TIME ZONE 'UTC');
+SQL
+base_window="{\"ops\": {\"baseline_recompute_op\": {\"config\": {\"window_start\": \"${base_start}T00:00:00+00:00\", \"window_end\": \"${base_end}T00:00:00+00:00\"}}}}"
+echo "$base_window" | dc exec -T dagster-code sh -c 'cat > /tmp/base_window.yaml'
+for _ in 1 2; do
+  dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j baseline_recompute \
+    -c /tmp/base_window.yaml >/dev/null
+done
+base_empty='{"ops": {"baseline_recompute_op": {"config": {"window_start": "2025-01-06T00:00:00+00:00", "window_end": "2025-02-03T00:00:00+00:00"}}}}'
+echo "$base_empty" | dc exec -T dagster-code sh -c 'cat > /tmp/base_empty.yaml'
+if dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j baseline_recompute \
+    -c /tmp/base_empty.yaml >/dev/null 2>&1; then
+  echo "baseline_recompute replaced the baseline with an empty window" >&2
+  exit 1
+fi
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT array_agg((h3_r4, hour_of_week, median_density, mad_density, n_weeks)::text ORDER BY h3_r4)
+      FROM agg.baseline_h3_how WHERE h3_r4 IN (595183493020581887, 595003156912406527, 1))
+     IS DISTINCT FROM ARRAY['(595003156912406527,10,0,0,1)', '(595183493020581887,10,2,1,3)'] THEN
+    RAISE EXCEPTION 'unexpected baseline: %', (SELECT array_agg((h3_r4, hour_of_week, median_density,
+      mad_density, n_weeks)::text ORDER BY h3_r4) FROM agg.baseline_h3_how
+      WHERE h3_r4 IN (595183493020581887, 595003156912406527, 1));
+  END IF;
+  IF (SELECT array_agg(status ORDER BY run_id) FROM ops.job_runs WHERE job = 'baseline_recompute')
+     IS DISTINCT FROM ARRAY['ok', 'ok', 'failed'] THEN
+    RAISE EXCEPTION 'expected baseline_recompute runs ok, ok, then failed';
+  END IF;
+  IF (SELECT count(DISTINCT rows_out) FROM ops.job_runs WHERE job = 'baseline_recompute' AND status = 'ok') <> 1 THEN
+    RAISE EXCEPTION 'a baseline_recompute rerun stored a different number of rows';
+  END IF;
+END $$;
+SQL
+echo "baseline_recompute test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.
