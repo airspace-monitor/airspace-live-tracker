@@ -9,6 +9,8 @@ dependencies = [
   "fastapi>=0.115",
   "h3>=4.1",
   "psycopg[binary,pool]>=3.2",
+  # ingest.replay reads the collector's Parquet archives.
+  "pyarrow>=17",
   "uvicorn>=0.32",
 ]
 

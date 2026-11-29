@@ -687,6 +687,47 @@ END $$;
 SQL
 echo "events_rebuild test passed"
 
+# ingest.replay (M3.9, D20): archives written by the collector's own code (db/tests/replay). Batch
+# a1 is already known, as after a restore (ops kept, raw rows gone); a2 and the flight list a3 are
+# not. Every row is stored, a2 and a3 get batch rows, a1's row is left as it was; a rerun adds nothing.
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO ops.ingest_batches (batch_id, collector_id, query_kind, requested_at, snapshot_time, http_status, n_states, n_inserted)
+VALUES ('019ab4d0-0000-7000-8000-0000000000a1', 'test-01', 'states_global', '2026-11-24 05:59:59Z', '2026-11-24 06:00Z', 200, 2, 2);
+SQL
+for f in states flights; do
+  dc exec -T ingest-api sh -c "cat > /tmp/$f.parquet" < "../db/tests/replay/$f.parquet"
+done
+dc exec -T ingest-api python -m ingest.replay /tmp/states.parquet /tmp/flights.parquet
+replay_again=$(dc exec -T ingest-api python -m ingest.replay /tmp/states.parquet /tmp/flights.parquet | tail -1)
+echo "$replay_again"
+[ "$replay_again" = "total: 3 batches (0 new), 0 of 4 rows inserted, 0 rejected" ] || {
+  echo "ingest.replay rerun was not a no-op" >&2; exit 1; }
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT array_agg((icao24, snapshot_time, lon, h3_r4 IS NOT NULL, batch_id)::text ORDER BY snapshot_time, icao24)
+      FROM raw.state_vectors WHERE icao24 LIKE 'd0000%') IS DISTINCT FROM ARRAY[
+       '(d00001,"2026-11-24 06:00:00+00",16.5,t,019ab4d0-0000-7000-8000-0000000000a1)',
+       '(d00002,"2026-11-24 06:00:00+00",17,t,019ab4d0-0000-7000-8000-0000000000a1)',
+       '(d00001,"2026-11-24 06:01:30+00",16.6,t,019ab4d0-0000-7000-8000-0000000000a2)'] THEN
+    RAISE EXCEPTION 'unexpected replayed states: %', (SELECT array_agg((icao24, snapshot_time, lon)::text)
+      FROM raw.state_vectors WHERE icao24 LIKE 'd0000%');
+  END IF;
+  IF (SELECT (est_dep_icao, est_arr_icao, callsign)::text FROM raw.opensky_flights WHERE icao24 = 'd00001')
+     IS DISTINCT FROM '(LOWW,EDDF,RPL1)' THEN
+    RAISE EXCEPTION 'replayed flight list row missing';
+  END IF;
+  IF (SELECT array_agg((query_kind, snapshot_time, window_start, n_states, n_inserted)::text ORDER BY batch_id)
+      FROM ops.ingest_batches WHERE batch_id::text LIKE '019ab4d0-%') IS DISTINCT FROM ARRAY[
+       '(states_global,"2026-11-24 06:00:00+00",,2,2)', '(states_global,"2026-11-24 06:01:30+00",,1,1)',
+       '(flights_all,,"2026-11-23 00:00:00+00",1,1)'] THEN
+    RAISE EXCEPTION 'unexpected replayed batches: %', (SELECT array_agg((batch_id, query_kind, n_states,
+      n_inserted)::text ORDER BY batch_id) FROM ops.ingest_batches WHERE batch_id::text LIKE '019ab4d0-%');
+  END IF;
+END $$;
+SQL
+echo "ingest.replay test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.

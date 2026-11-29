@@ -83,7 +83,7 @@ These live in `libs/airspace_common` and are used by every pipeline and by model
 **Archive:** at 00:30 UTC, compact each finished day of `sent/` state-vector files into `spool/archive/states/YYYY-MM-DD.parquet` and flight-list files into `spool/archive/flights/YYYY-MM-DD.parquet`, then delete those JSON files (`collector/archive.py`):
 
 - A day is compacted only when none of its files are left in `pending/`, so every row has been uploaded. A file's day is the time in its UUIDv7 batch id.
-- One row per state vector (or flight) with OpenSky's original fields plus the batch envelope (`batch_id`, `collector_id`, `requested_at`, `credits_remaining`, `snapshot_time` or the flight-list window), so `collector.replay` can rebuild the exact batches. Failed requests have no rows; `ops.ingest_batches` keeps them.
+- One row per state vector (or flight) with OpenSky's original fields plus the batch envelope (`batch_id`, `collector_id`, `requested_at`, `credits_remaining`, `snapshot_time` or the flight-list window), so `ingest.replay` can rebuild the exact batches. Failed requests have no rows; `ops.ingest_batches` keeps them.
 - zstd, one row group per hour, sorted by `icao24` and `snapshot_time` within the hour (a whole-day sort needs more RAM than the Pi has).
 - The JSON is deleted only after the archive is fsynced, renamed into place and its row count checked. An existing archive is never overwritten.
 
@@ -258,7 +258,7 @@ Stores the simulated grid's carbon intensity for the carbon-aware behaviour ([AD
 
 The job runs in the dagster-code container as the read-only `backup` role ([D8](11-tasks.md#decided-while-building)), with the PostgreSQL 16 client and rclone in the image. The rclone remote `r2` comes from `RCLONE_CONFIG_R2_*` variables set in `infra/compose.yml`. CI runs it against a local directory and restores the dump into a new database (`infra/test-db.sh`).
 
-**Restore:** create the databases, `SELECT timescaledb_pre_restore();`, `pg_restore`, `SELECT timescaledb_post_restore();`, then replay the collector's R2 archives with `collector.replay` ([below](#idempotency-and-replays)). Once the raw data is back, rebuild the aggregate over the replayed range with `CALL refresh_continuous_aggregate('agg.traffic_h3_15m', <start>, <end>)`; aggregate history older than the archives is lost (D13).
+**Restore:** create the databases, `SELECT timescaledb_pre_restore();`, `pg_restore`, `SELECT timescaledb_post_restore();`, then replay the collector's R2 archives with `ingest.replay` ([below](#idempotency-and-replays)). Once the raw data is back, rebuild the aggregate over the replayed range with `CALL refresh_continuous_aggregate('agg.traffic_h3_15m', <start>, <end>)`; aggregate history older than the archives is lost (D13).
 
 ## Catch-up after an outage or the M0 backlog
 
@@ -270,7 +270,7 @@ The job runs in the dagster-code container as the read-only `backup` role ([D8](
 ## Idempotency and replays
 
 - **Batches:** `batch_id` makes uploads idempotent; rows use `ON CONFLICT DO NOTHING`.
-- **From archives:** `python -m collector.replay --from <parquet files>` re-POSTs batches with their original `batch_id`. It only adds data for batches the database does not know (after a restore). Data older than the 90-day retention is analysed from Parquet with DuckDB, not replayed.
+- **From archives:** `python -m ingest.replay <parquet files>`, run in the ingest-api pod (it connects as `ingest_writer`; copy the files in with `kubectl cp`), turns each archived batch back into its envelope and stores it with ingest-api's own validation and normalisation ([D20](11-tasks.md#decided-while-building)). Rows are inserted for known batches too (`ON CONFLICT DO NOTHING`), because after a restore `ops.ingest_batches` already lists every batch; a missing batch row is added, and nothing is pushed to the live stream. A rerun inserts nothing. Data older than the 90-day retention is analysed from Parquet with DuckDB, not replayed.
 - **Flights:** `flights_rebuild` (manual Dagster job, window at most 7 days) deletes, in one transaction under the sessionizer's lock, every flight whose `[first_seen, last_seen]` overlaps the window (cascading to its predictions; events keep their row with `flight_id = NULL`). It then re-sessionizes each aircraft's raw points over its own range: the window widened to the earliest deleted `first_seen` and latest deleted `last_seen` of that aircraft, so other aircraft's flights are never duplicated. Aircraft with points in the window but no flight (a backlog the sessionizer never saw, Q3) get their flights too. Closing and finalising follow `flights_sessionizer`; a rebuilt flight that would stay open while the aircraft has a later stored flight is closed. Predictions are not regenerated, and OpenSky labels come back when `flight_labels_merge` is re-run for those days.
 - **Events:** `events_rebuild` (manual Dagster job, window at most 7 days) re-runs the stream-worker's squawk and go-around detection over the window's snapshots in time order; duplicate keys are ignored, so stored events are kept and a rerun adds nothing. It does not move `ops.stream_state`. Run it after a stream-worker outage longer than its live window (Q6) or after a replay.
 - **Everything else** upserts on its primary key.
