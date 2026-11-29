@@ -131,6 +131,8 @@ ETAs exist only for flights that already have a `flight_id`, so a new flight get
 
 Every job takes an explicit `[window_start, window_end)`, writes one `ops.job_runs` row, and is idempotent for that window. Scheduled runs derive the window from the schedule tick as listed.
 
+Each run is measured with CodeCarbon in process mode (MK.5, [ADR-0006](adr/0006-carbon-aware-operations.md#4-measurement-codecarbon-energy--our-signal)): `energy_kwh` is the process's CPU load × `CARBON_WATTS_PER_CORE` (3.125 W, Ampere Altra) × cores plus CodeCarbon's memory estimate, and `gco2e` is that × the latest `ops.carbon_readings` intensity (at most 15 min old) when the run ends. Failed runs are measured too; a measurement that fails leaves the columns NULL and never fails the run.
+
 | Job | Schedule (UTC) | Window | Reads | Writes |
 |---|---|---|---|---|
 | `flights_sessionizer` | every 5 min | last 30 min + all `active` flights | `raw.state_vectors`, `core.metar`, `ref.airports` | `core.flights` |
