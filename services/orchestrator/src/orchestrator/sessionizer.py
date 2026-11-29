@@ -104,9 +104,13 @@ def fetch_points(
 
 
 def latest_flights(conn: psycopg.Connection, icao24s: list[str]) -> dict[str, Flight]:
+    """Each aircraft's latest flight: one `(icao24, last_seen DESC)` index probe per aircraft.
+    `DISTINCT ON ... WHERE icao24 = ANY(...)` got TimescaleDB's SkipScan, which re-reads the whole
+    array at every step: quadratic in the ~19k daytime aircraft, 47 s a run."""
     rows = conn.execute(
-        f"SELECT DISTINCT ON (icao24) {', '.join(FLIGHT_COLS)} FROM core.flights"
-        " WHERE icao24 = ANY(%s) ORDER BY icao24, last_seen DESC",
+        f"SELECT {', '.join('f.' + c for c in FLIGHT_COLS)} FROM unnest(%s::text[]) AS a(icao24)"
+        " CROSS JOIN LATERAL (SELECT * FROM core.flights c WHERE c.icao24 = a.icao24"
+        "                     ORDER BY c.last_seen DESC LIMIT 1) f",
         (icao24s,),
     ).fetchall()
     return {r[1]: _flight(r) for r in rows}
