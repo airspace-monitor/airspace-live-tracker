@@ -135,6 +135,27 @@ CREATE TABLE ops.carbon_readings (              -- what carbon-signal reported, 
   received_at     timestamptz NOT NULL DEFAULT now()
 );
 
+-- carbon-controller (MK.6, ADR-0006), written as `jobs`
+CREATE TABLE ops.carbon_mode (                  -- one row per change
+  since timestamptz PRIMARY KEY,
+  mode text NOT NULL CHECK (mode IN ('normal', 'eco')),
+  reason text NOT NULL CHECK (reason IN ('signal', 'slo_guardrail', 'startup')),
+  intensity_g_kwh real,
+  max_replicas smallint NOT NULL                -- public-api HPA cap applied with it
+);
+CREATE TABLE ops.slo_probes (                   -- every 30 s
+  ts timestamptz NOT NULL,
+  slo text NOT NULL CHECK (slo IN ('ingest_available', 'live_fresh', 'live_fast')),
+  ok boolean NOT NULL,
+  value real,                                   -- latency in ms; snapshot age in s for live_fresh
+  PRIMARY KEY (slo, ts)
+);
+CREATE TABLE ops.service_energy (               -- every 5 min: pod CPU × W per core
+  ts timestamptz NOT NULL, service text NOT NULL, cpu_cores real NOT NULL,
+  energy_kwh double precision NOT NULL, intensity_g_kwh real, gco2e double precision,
+  PRIMARY KEY (service, ts)
+);
+
 -- Views for Grafana (never expose api_key_hash)
 CREATE VIEW ops.v_collectors AS
   SELECT collector_id, owner, created_at, disabled_at FROM ops.collectors;

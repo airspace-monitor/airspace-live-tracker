@@ -45,6 +45,8 @@ source = { editable = "services/carbon" }
 dependencies = [
     { name = "airspace-common" },
     { name = "fastapi" },
+    { name = "httpx" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "uvicorn" },
 ]
 
@@ -52,6 +54,8 @@ dependencies = [
 requires-dist = [
     { name = "airspace-common", editable = "libs/airspace_common" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
 

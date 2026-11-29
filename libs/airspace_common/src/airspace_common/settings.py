@@ -108,6 +108,24 @@ class JobsSettings(BaseSettings):
     carbon_watts_per_core: float = Field(default=3.125, gt=0)
 
 
+class ControllerSettings(BaseSettings):
+    """carbon-controller (docs/adr/0006-carbon-aware-operations.md): mode, HPA cap, SLO probes.
+    Writes ops.carbon_mode, ops.slo_probes and ops.service_energy as `jobs`."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    jobs_password: SecretStr
+    jobs_db_host: str = "db"
+    carbon_signal_url: str = "http://carbon-signal:8002"
+    ingest_url: str = "http://ingest-api:8000"
+    public_api_url: str = "http://public-api:8001"
+    namespace: str = "airspace"
+    hpa_name: str = "public-api"
+    normal_max_replicas: int = Field(default=3, ge=1)
+    eco_max_replicas: int = Field(default=1, ge=1)
+    carbon_watts_per_core: float = Field(default=3.125, gt=0)
+
+
 class CarbonSignalSettings(BaseSettings):
     """carbon-signal, the simulated grid (docs/adr/0006-carbon-aware-operations.md). No database."""
 

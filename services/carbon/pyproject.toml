@@ -6,6 +6,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "airspace-common",
   "fastapi>=0.115",
+  "httpx>=0.28",
+  "psycopg[binary]>=3.2",
   "uvicorn>=0.32",
 ]
 

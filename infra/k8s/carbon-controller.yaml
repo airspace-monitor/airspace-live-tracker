@@ -1,0 +1,86 @@
+# carbon-controller (docs/adr/0006-carbon-aware-operations.md): the eco mode, the public-api
+# replica cap and the SLO probes. The only workload with Kubernetes write access, limited to
+# get/patch on the HPA named public-api, plus reading pods and their CPU metrics for the
+# services' energy estimate. Runs from the carbon-signal image.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: carbon-controller
+  labels:
+    app: carbon-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: carbon-controller
+  labels:
+    app: carbon-controller
+rules:
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    resourceNames: [public-api]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: carbon-controller
+  labels:
+    app: carbon-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: carbon-controller
+subjects:
+  - kind: ServiceAccount
+    name: carbon-controller
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carbon-controller
+  labels:
+    app: carbon-controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: carbon-controller
+  strategy:
+    type: Recreate  # one controller at a time
+  template:
+    metadata:
+      labels:
+        app: carbon-controller
+    spec:
+      serviceAccountName: carbon-controller
+      containers:
+        - name: carbon-controller
+          image: airspace-carbon
+          imagePullPolicy: Never  # built and imported on the VM by infra/deploy.sh
+          command: [python, -m, carbon.controller]
+          env:
+            - name: JOBS_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: airspace-env, key: JOBS_PASSWORD }
+            - name: CARBON_WATTS_PER_CORE
+              valueFrom:
+                secretKeyRef: { name: airspace-env, key: CARBON_WATTS_PER_CORE, optional: true }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { cpu: 300m, memory: 192Mi }
+          # The loop touches /tmp/alive every 30 s.
+          readinessProbe:
+            exec: { command: [sh, -c, "find /tmp/alive -mmin -2 | grep -q ."] }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          livenessProbe:
+            exec: { command: [sh, -c, "find /tmp/alive -mmin -3 | grep -q ."] }
+            initialDelaySeconds: 120
+            periodSeconds: 30

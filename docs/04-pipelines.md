@@ -264,6 +264,17 @@ The job runs in the dagster-code container as the read-only `backup` role ([D8](
 
 **Restore:** create the databases, `SELECT timescaledb_pre_restore();`, `pg_restore`, `SELECT timescaledb_post_restore();`, then replay the collector's R2 archives with `ingest.replay` ([below](#idempotency-and-replays)). Once the raw data is back, rebuild the aggregate over the replayed range with `CALL refresh_continuous_aggregate('agg.traffic_h3_15m', <start>, <end>)`; aggregate history older than the archives is lost (D13).
 
+## carbon-controller
+
+A Deployment from the carbon-signal image (`python -m carbon.controller`, [ADR-0006](adr/0006-carbon-aware-operations.md), MK.6). Every 30 s:
+
+- **SLO probes** into `ops.slo_probes`: ingest-api `/healthz` (`ingest_available`), public-api `/api/v1/health` with `last_snapshot_age_s` ≤ 180 s (`live_fresh`), and the latency of `/api/v1/live/snapshot` (`live_fast`, ok ≤ 500 ms).
+- **Mode**, every minute: the signal's class (green < 200, dirty > 350 gCO₂e/kWh) must hold 10 min before the mode changes; *eco* while dirty, *normal* otherwise. A change inserts an `ops.carbon_mode` row and sets the public-api HPA's `maxReplicas` (1 in eco, 3 otherwise). The cap is re-applied every minute, because a deploy re-applies the HPA manifest. Without a signal the mode stays as it is.
+- **Guardrail:** in eco, if the p95 of `live_fast` over 15 min passes 500 ms, the cap goes back to 3 at once (`reason = slo_guardrail`); the mode stays eco.
+- **Service energy**, every 5 min: each service's pod CPU (metrics-server) × `CARBON_WATTS_PER_CORE` into `ops.service_energy`, with the latest intensity and gCO₂e.
+
+It is the only workload with Kubernetes write access: its Role allows `get`/`patch` on the HPA named `public-api` and `list` on pods and pod metrics. A restart takes the mode over from the last `ops.carbon_mode` row.
+
 ## Catch-up after an outage or the M0 backlog
 
 1. The uploader drains `pending/` oldest-first. Ingest stores the batches; none of them notify (they are not live).
