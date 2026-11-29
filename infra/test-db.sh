@@ -593,8 +593,9 @@ BEGIN
     RAISE EXCEPTION 'unexpected dq values: %', (SELECT array_agg((check_name, value)::text ORDER BY check_name)
       FROM ops.dq_results);
   END IF;
-  IF (SELECT count(*) FROM core.events WHERE kind = 'dq_fail') <> 3 THEN
-    RAISE EXCEPTION 'expected 3 dq_fail events, got %', (SELECT count(*) FROM core.events WHERE kind = 'dq_fail');
+  -- Only this window's events (db/tests/test_schema.sql inserts a dq_fail row of its own).
+  IF (SELECT count(*) FROM core.events WHERE kind = 'dq_fail' AND ts = (SELECT max(checked_at) FROM ops.dq_results)) <> 3 THEN
+    RAISE EXCEPTION 'expected 3 dq_fail events, got %', (SELECT array_agg(dedupe_key) FROM core.events WHERE kind = 'dq_fail');
   END IF;
   IF (SELECT array_agg(rows_out ORDER BY run_id) FROM ops.job_runs WHERE job = 'dq_checks' AND status = 'ok')
      IS DISTINCT FROM ARRAY[9, 9] THEN
