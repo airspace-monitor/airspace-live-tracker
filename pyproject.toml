@@ -31,10 +31,21 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["airspace_common", "api", "carbon", "collector", "ingest", "orchestrator"]
+known-first-party = ["airspace_common", "api", "carbon", "collector", "ingest", "ml", "orchestrator"]
 
 [tool.pytest.ini_options]
-testpaths = ["collector/tests", "db/seeds", "libs/airspace_common/tests", "services/api/tests", "services/carbon/tests", "services/ingest/tests", "services/orchestrator/tests"]
+pythonpath = ["."]
+testpaths = [
+  "collector/tests",
+  "db/seeds",
+  "libs/airspace_common/tests",
+  "ml/destination/tests",
+  "ml/eta/tests",
+  "services/api/tests",
+  "services/carbon/tests",
+  "services/ingest/tests",
+  "services/orchestrator/tests",
+]
 
 [tool.mypy]
 strict = true
