@@ -605,6 +605,49 @@ END $$;
 SQL
 echo "dq_checks test passed"
 
+# flights_rebuild (M3.9) over 2026-10-29 08:05-08:15, after the sessionizer test's flights were
+# finalised: a late point of f00001 (08:11:30) arrives, and f00005 flew 08:06-08:09 but was never
+# sessionized (a backlog). f00001 and f00002 overlap the window and are rebuilt (f00001 now ends at
+# the late point; f00002 is the same flight again); f00005 gets its flight; f00004 (from 08:21)
+# is untouched. A rerun gives the same flights.
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO raw.state_vectors (snapshot_time, icao24, batch_id, time_position, lat, lon, baro_altitude_m, on_ground, callsign)
+VALUES ('2026-10-29 08:11:30Z', 'f00001', '00000000-0000-7000-8000-0000000000f1', '2026-10-29 08:11:30Z', 50.0, 10.0, 11000, false, 'DLH1');
+INSERT INTO raw.state_vectors (snapshot_time, icao24, batch_id, time_position, lat, lon, baro_altitude_m, on_ground, callsign)
+SELECT t, 'f00005', '00000000-0000-7000-8000-0000000000f1', t, 52.0, 13.0, 9000, false, 'EWG5'
+FROM generate_series(timestamptz '2026-10-29 08:06Z', '2026-10-29 08:09Z', interval '90 seconds') t;
+CREATE TABLE public.rebuild_before AS SELECT flight_id, icao24 FROM core.flights WHERE icao24 = 'f00004';
+SQL
+rebuild_window='{"ops": {"flights_rebuild_op": {"config": {"window_start": "2026-10-29T08:05:00+00:00", "window_end": "2026-10-29T08:15:00+00:00"}}}}'
+echo "$rebuild_window" | dc exec -T dagster-code sh -c 'cat > /tmp/rebuild_window.yaml'
+for _ in 1 2; do
+  dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j flights_rebuild \
+    -c /tmp/rebuild_window.yaml >/dev/null
+done
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT array_agg((icao24, status, finalized, arr_icao, arrival_method, n_points, last_seen)::text ORDER BY icao24)
+      FROM core.flights WHERE icao24 IN ('f00001', 'f00002', 'f00005')) IS DISTINCT FROM ARRAY[
+       '(f00001,lost,t,,,8,"2026-10-29 08:11:30+00")', '(f00002,completed,t,LOWW,on_ground,9,"2026-10-29 08:12:00+00")',
+       '(f00005,lost,t,,,3,"2026-10-29 08:09:00+00")'] THEN
+    RAISE EXCEPTION 'unexpected rebuilt flights: %', (SELECT array_agg((icao24, status, finalized, arr_icao,
+      arrival_method, n_points, last_seen)::text ORDER BY icao24) FROM core.flights WHERE icao24 LIKE 'f0000%');
+  END IF;
+  IF (SELECT flight_id FROM core.flights WHERE icao24 = 'f00004') IS DISTINCT FROM
+     (SELECT flight_id FROM public.rebuild_before) THEN
+    RAISE EXCEPTION 'f00004 was rebuilt but does not overlap the window';
+  END IF;
+  IF (SELECT array_agg(rows_out ORDER BY run_id) FROM ops.job_runs WHERE job = 'flights_rebuild' AND status = 'ok')
+     IS DISTINCT FROM ARRAY[3, 3] THEN
+    RAISE EXCEPTION 'expected two flights_rebuild runs writing 3 flights: %',
+      (SELECT array_agg((status, rows_out, error)::text ORDER BY run_id) FROM ops.job_runs WHERE job = 'flights_rebuild');
+  END IF;
+END $$;
+DROP TABLE public.rebuild_before;
+SQL
+echo "flights_rebuild test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.
