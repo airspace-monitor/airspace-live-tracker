@@ -648,6 +648,45 @@ DROP TABLE public.rebuild_before;
 SQL
 echo "flights_rebuild test passed"
 
+# events_rebuild (M3.9) over 12:00-12:10 three days ago, which the stream-worker never saw (it only
+# reads its live window): g00001 squawks 7700 in Europe for 4 snapshots, g00002 flies the go-around
+# pattern at LOWW. One event each; a rerun adds none.
+ev_day=$(date -u -d '-3 days' +%F)
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 -v day="$ev_day" <<'SQL'
+INSERT INTO raw.state_vectors (snapshot_time, icao24, batch_id, time_position, lat, lon,
+                               baro_altitude_m, on_ground, vertical_rate_ms, squawk, callsign)
+SELECT ts, a.icao24, '00000000-0000-7000-8000-0000000000c2', ts, a.lat, a.lon, a.alt, false, a.vr, a.squawk, a.callsign
+FROM (VALUES
+  ('g00001', 0, 47.5, 19.0, 9000, 0, '7700', 'WZZ7'), ('g00001', 1, 47.5, 19.1, 9000, 0, '7700', 'WZZ7'),
+  ('g00001', 2, 47.5, 19.2, 9000, 0, '7700', 'WZZ7'), ('g00001', 3, 47.5, 19.3, 9000, 0, '7700', 'WZZ7'),
+  ('g00002', 1, 48.13, 16.60, 600, -1, '1000', 'AUA479'), ('g00002', 2, 48.13, 16.60, 400, -4, '1000', 'AUA479'),
+  ('g00002', 3, 48.13, 16.61, 450, 6, '1000', 'AUA479'), ('g00002', 4, 48.14, 16.62, 600, 7, '1000', 'AUA479')
+) AS a(icao24, k, lat, lon, alt, vr, squawk, callsign)
+CROSS JOIN LATERAL (SELECT (:'day'::date + time '12:00')::timestamp AT TIME ZONE 'UTC' + a.k * interval '60 seconds' AS ts) t;
+SQL
+ev_window="{\"ops\": {\"events_rebuild_op\": {\"config\": {\"window_start\": \"${ev_day}T12:00:00+00:00\", \"window_end\": \"${ev_day}T12:10:00+00:00\"}}}}"
+echo "$ev_window" | dc exec -T dagster-code sh -c 'cat > /tmp/ev_window.yaml'
+for _ in 1 2; do
+  dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j events_rebuild \
+    -c /tmp/ev_window.yaml >/dev/null
+done
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT string_agg(kind || ':' || icao24, ',' ORDER BY kind, icao24) FROM core.events WHERE icao24 LIKE 'g0000%')
+     IS DISTINCT FROM 'go_around:g00002,squawk_7700:g00001' THEN
+    RAISE EXCEPTION 'unexpected rebuilt events: %',
+      (SELECT array_agg(dedupe_key) FROM core.events WHERE icao24 LIKE 'g0000%');
+  END IF;
+  IF (SELECT array_agg(rows_out ORDER BY run_id) FROM ops.job_runs WHERE job = 'events_rebuild' AND status = 'ok')
+     IS DISTINCT FROM ARRAY[2, 0] THEN
+    RAISE EXCEPTION 'expected events_rebuild runs adding 2, then 0 events: %',
+      (SELECT array_agg((status, rows_out, error)::text ORDER BY run_id) FROM ops.job_runs WHERE job = 'events_rebuild');
+  END IF;
+END $$;
+SQL
+echo "events_rebuild test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.

@@ -9,7 +9,7 @@ COPY collector/pyproject.toml collector/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY services/carbon/pyproject.toml services/carbon/pyproject.toml
 COPY services/ingest/pyproject.toml services/ingest/pyproject.toml
-COPY services/stream/pyproject.toml services/stream/pyproject.toml
+COPY services/stream services/stream
 COPY libs libs
 COPY services/orchestrator services/orchestrator
 RUN uv sync --frozen --no-dev --no-editable --package airspace-orchestrator

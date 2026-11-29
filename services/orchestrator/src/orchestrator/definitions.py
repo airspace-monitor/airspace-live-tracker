@@ -15,6 +15,7 @@ from orchestrator.destinations import (
     destination_inference_schedule,
 )
 from orchestrator.dq import dq_checks, dq_checks_schedule
+from orchestrator.events_rebuild import events_rebuild
 from orchestrator.gaps import collector_gap_check, collector_gap_check_schedule
 from orchestrator.labels import flight_labels_merge, flight_labels_merge_schedule
 from orchestrator.metar import metar_fetch, metar_fetch_schedule
@@ -32,6 +33,7 @@ defs = Definitions(
         collector_gap_check,
         destination_inference,
         dq_checks,
+        events_rebuild,
         flight_labels_merge,
         flights_rebuild,
         flights_sessionizer,
