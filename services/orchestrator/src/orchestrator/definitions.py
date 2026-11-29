@@ -14,6 +14,7 @@ from orchestrator.destinations import (
     destination_inference,
     destination_inference_schedule,
 )
+from orchestrator.dq import dq_checks, dq_checks_schedule
 from orchestrator.gaps import collector_gap_check, collector_gap_check_schedule
 from orchestrator.labels import flight_labels_merge, flight_labels_merge_schedule
 from orchestrator.metar import metar_fetch, metar_fetch_schedule
@@ -29,6 +30,7 @@ defs = Definitions(
         carbon_readings_record,
         collector_gap_check,
         destination_inference,
+        dq_checks,
         flight_labels_merge,
         flights_sessionizer,
         metar_fetch,
@@ -42,6 +44,7 @@ defs = Definitions(
         carbon_readings_record_schedule,
         collector_gap_check_schedule,
         destination_inference_schedule,
+        dq_checks_schedule,
         flight_labels_merge_schedule,
         flights_sessionizer_schedule,
         metar_fetch_schedule,

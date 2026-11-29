@@ -550,6 +550,60 @@ END $$;
 SQL
 echo "baseline_recompute test passed"
 
+# dq_checks (M3.7) for 18:20-19:20 two days ago (the window holding 19:00, so flight lists are
+# checked): 30 of 40 slots arrive, from the window start on, then nothing (coverage 75% and a 990 s
+# gap: fail). The one snapshot with rows has 10 aircraft, 2 without a position (20%: warn) and 1 at
+# 500 m/s (10%: warn), all last heard 40 s before (warn). No flight lists (fail), no credit reset
+# seen (pass, no value). Three fails become dq_fail events; a rerun changes nothing.
+dq_day=$(date -u -d '-2 days' +%F)
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 -v day="$dq_day" <<'SQL'
+CREATE TEMP TABLE dq_snaps AS
+SELECT (:'day'::date + time '18:20')::timestamp AT TIME ZONE 'UTC' + i * interval '90 seconds' AS t, i
+FROM generate_series(0, 29) i;
+INSERT INTO ops.ingest_batches (batch_id, collector_id, query_kind, requested_at, snapshot_time, received_at,
+                                http_status, n_states, credits_remaining)
+SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(4096 + i), 12, '0'))::uuid, 'test-01', 'states_global', t, t,
+       t + interval '5 seconds', 200, 5000, 3000 - 4 * i
+FROM dq_snaps;
+INSERT INTO raw.state_vectors (snapshot_time, icao24, batch_id, lat, lon, velocity_ms, last_contact)
+SELECT t, 'dq' || lpad(k::text, 4, '0'), '00000000-0000-7000-8000-000000001000',
+       CASE WHEN k > 2 THEN 48.0 END, CASE WHEN k > 2 THEN 16.0 END,
+       CASE WHEN k = 3 THEN 500 ELSE 200 END, t - interval '40 seconds'
+FROM dq_snaps CROSS JOIN generate_series(1, 10) k WHERE i = 0;
+SQL
+dq_window="{\"ops\": {\"dq_checks_op\": {\"config\": {\"window_start\": \"${dq_day}T18:20:00+00:00\", \"window_end\": \"${dq_day}T19:20:00+00:00\"}}}}"
+echo "$dq_window" | dc exec -T dagster-code sh -c 'cat > /tmp/dq_window.yaml'
+for _ in 1 2; do
+  dc exec -T dagster-code dagster job execute -m orchestrator.definitions -j dq_checks \
+    -c /tmp/dq_window.yaml >/dev/null
+done
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT array_agg((check_name, status)::text ORDER BY check_name) FROM ops.dq_results)
+     IS DISTINCT FROM ARRAY['(aircraft_count_range,pass)', '(credits_remaining,pass)', '(flight_lists_loaded,fail)',
+       '(ingest_lag,pass)', '(null_position_rate,warn)', '(physical_bounds,warn)', '(slot_coverage,fail)',
+       '(snapshot_gap,fail)', '(staleness,warn)'] THEN
+    RAISE EXCEPTION 'unexpected dq results: %',
+      (SELECT array_agg((check_name, status, value)::text ORDER BY check_name) FROM ops.dq_results);
+  END IF;
+  IF (SELECT array_agg(value ORDER BY check_name) FROM ops.dq_results
+      WHERE check_name IN ('null_position_rate', 'slot_coverage', 'snapshot_gap', 'staleness'))
+     IS DISTINCT FROM ARRAY[0.2, 0.75, 990, 40]::double precision[] THEN
+    RAISE EXCEPTION 'unexpected dq values: %', (SELECT array_agg((check_name, value)::text ORDER BY check_name)
+      FROM ops.dq_results);
+  END IF;
+  IF (SELECT count(*) FROM core.events WHERE kind = 'dq_fail') <> 3 THEN
+    RAISE EXCEPTION 'expected 3 dq_fail events, got %', (SELECT count(*) FROM core.events WHERE kind = 'dq_fail');
+  END IF;
+  IF (SELECT array_agg(rows_out ORDER BY run_id) FROM ops.job_runs WHERE job = 'dq_checks' AND status = 'ok')
+     IS DISTINCT FROM ARRAY[9, 9] THEN
+    RAISE EXCEPTION 'expected two dq_checks runs with 9 results';
+  END IF;
+END $$;
+SQL
+echo "dq_checks test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.
