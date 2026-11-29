@@ -141,7 +141,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 | M3.6 | `metar_backfill` from Iowa Environmental Mesonet | A | ⬜ | |
 | M3.7 | `dq_checks` and the Grafana traffic-light table | A | ✅ | 2026-11-29: hourly at :20, all nine checks of [04](04-pipelines.md#data-quality-checks) into `ops.dq_results`; fails become `dq_fail` events. `physical_bounds` warns above 0.5% ([D19](#decided-while-building)). "Data quality" table on the Airspace ops dashboard. `infra/test-db.sh` runs it twice on a window with a gap |
 | M3.8 | `collector_gap_check` | A | ✅ | Pulled forward from M3 on 2026-11-16, after the Pi's 2.7-day outage went unnoticed. Dagster, every 5 min; writes `ops.job_runs`. Events are only in the database until a dashboard or the frontend shows them. `pc-daniel` was disabled (`disabled_at`) so it is not checked |
-| M3.9 | `flights_rebuild`, `events_rebuild`, `collector.replay` | A | 🟡 | 2026-11-29: `flights_rebuild` done (manual Dagster job, per-aircraft ranges, at most 7 days; also turns a drained backlog into flights, Q3). `infra/test-db.sh` rebuilds a window with a late point and a never-sessionized aircraft, twice. `events_rebuild` and `collector.replay` are next |
+| M3.9 | `flights_rebuild`, `events_rebuild`, `collector.replay` | A | 🟡 | 2026-11-29: `flights_rebuild` done (manual Dagster job, per-aircraft ranges, at most 7 days; also turns a drained backlog into flights, Q3). `infra/test-db.sh` rebuilds a window with a late point and a never-sessionized aircraft, twice. `events_rebuild` done (manual Dagster job reusing the stream-worker's detection; Q6). `collector.replay` is next |
 
 ## M4 · ML (weeks 4–6)
 

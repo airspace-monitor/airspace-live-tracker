@@ -154,6 +154,7 @@ version = "0.1.0"
 source = { editable = "services/orchestrator" }
 dependencies = [
     { name = "airspace-common" },
+    { name = "airspace-stream" },
     { name = "dagster" },
     { name = "dagster-postgres" },
     { name = "dagster-webserver" },
@@ -164,6 +165,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "airspace-common", editable = "libs/airspace_common" },
+    { name = "airspace-stream", editable = "services/stream" },
     { name = "dagster", specifier = "==1.13.29" },
     { name = "dagster-postgres", specifier = "==0.29.29" },
     { name = "dagster-webserver", specifier = "==1.13.29" },
