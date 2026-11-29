@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 import psycopg
@@ -48,6 +48,20 @@ INSERT INTO ops.ingest_batches (
   http_status, retry_after_s, credits_remaining, n_states, n_inserted, n_rejected
 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
+
+
+def insert_rows(cur: psycopg.Cursor[Any], flights: bool, rows: list[tuple[Any, ...]]) -> int:
+    """COPYs normalised rows into the raw table (`ON CONFLICT DO NOTHING`); returns how many
+    were new. Must run inside the caller's transaction (the temp table drops on commit)."""
+    if not rows:
+        return 0
+    temp, insert = (_FLIGHTS_TEMP, _FLIGHTS_INSERT) if flights else (_STATES_TEMP, _STATES_INSERT)
+    cur.execute(temp)
+    with cur.copy("COPY batch_rows FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row(row)
+    cur.execute(insert)
+    return cur.rowcount
 
 
 @dataclass(frozen=True)
@@ -96,19 +110,9 @@ class PgStore:
         """Stores the rows and the batch row in one transaction. Returns the rows newly stored."""
         query = envelope.query
         is_flights = isinstance(query, FlightsQuery)
-        temp, insert = (
-            (_FLIGHTS_TEMP, _FLIGHTS_INSERT) if is_flights else (_STATES_TEMP, _STATES_INSERT)
-        )
         try:
             with self.pool.connection() as conn, conn.cursor() as cur:
-                n_inserted = 0
-                if normalized.rows:
-                    cur.execute(temp)
-                    with cur.copy("COPY batch_rows FROM STDIN") as copy:
-                        for row in normalized.rows:
-                            copy.write_row(row)
-                    cur.execute(insert)
-                    n_inserted = cur.rowcount
+                n_inserted = insert_rows(cur, is_flights, normalized.rows)
                 cur.execute(
                     _BATCH_INSERT,
                     (

@@ -6,7 +6,7 @@ At 00:30 UTC every finished day whose files have all been uploaded (`sent/`, non
 the time in its UUIDv7 batch id (written seconds after the request), so days are found from file
 names without opening them.
 
-Rows keep OpenSky's original fields plus each batch's envelope, so `collector.replay` can rebuild
+Rows keep OpenSky's original fields plus each batch's envelope, so `ingest.replay` can rebuild
 the exact batches. Failed requests carry no rows; they stay explained by `ops.ingest_batches`.
 States are written hour by hour, sorted by `icao24` then `snapshot_time` within each hour: a
 whole-day sort needs ~3.5 GB, more than the Pi has.
