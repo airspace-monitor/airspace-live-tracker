@@ -22,11 +22,9 @@ from pathlib import Path
 
 import psycopg
 from dagster import (
-    DefaultScheduleStatus,
     In,
     Nothing,
     OpExecutionContext,
-    ScheduleDefinition,
     job,
     op,
 )
@@ -182,11 +180,3 @@ def enforce_r2_cap(context: OpExecutionContext) -> None:
 @job(description="Daily database backup to R2: 14 days kept, R2 kept under the free tier (D7).")
 def backup() -> None:
     enforce_r2_cap(prune_backups(upload_backup(dump_databases())))
-
-
-backup_schedule = ScheduleDefinition(
-    job=backup,
-    cron_schedule="0 4 * * *",
-    execution_timezone="UTC",
-    default_status=DefaultScheduleStatus.RUNNING,
-)

@@ -140,18 +140,20 @@ Each run is measured with CodeCarbon in process mode (MK.5, [ADR-0006](adr/0006-
 | `metar_fetch` | every 30 min at :05, :35 | last 3 h of reports | aviationweather.gov | `core.metar` |
 | `anomaly_scoring` | every 15 min at +2 min | the bucket that just closed | `agg.traffic_h3_15m`, `agg.coverage_15m`, `agg.baseline_h3_how` | `ml.anomalies`, `core.events` |
 | `agg_backfill_refresh` | hourly at :10 | batches received since the last successful run; refreshes the days they touch | `ops.ingest_batches` | `agg.traffic_h3_15m` |
-| `baseline_recompute` | daily 02:00 | 28 days before today 00:00 | `agg.traffic_h3_15m`, `agg.coverage_15m` | `agg.baseline_h3_how` |
+| `baseline_recompute` | daily 02:00, deferrable by 12 h ¹ | 28 days before today 00:00 | `agg.traffic_h3_15m`, `agg.coverage_15m` | `agg.baseline_h3_how` |
 | `flight_labels_merge` | daily 08:00 | yesterday | `raw.opensky_flights`, `core.flights` | `core.flights` |
-| `routes_refresh` | daily 08:30 | 28 days before today 00:00 | `raw.opensky_flights` | `ref.callsign_routes` |
+| `routes_refresh` | daily 08:30, deferrable by 12 h ¹ | 28 days before today 00:00 | `raw.opensky_flights` | `ref.callsign_routes` |
 | `llm_briefing` | every 30 min at :01, :31 | the 30 min that just ended | facts queries ([07](07-llm.md)) | `llm.briefings` |
 | `collector_gap_check` | every 5 min | last 2 h | `ops.ingest_batches` | `core.events` |
 | `carbon_readings_record` | every 5 min | the 5 min ending at the tick | carbon-signal ([05](05-api-contract.md#carbon-signal-cluster-internal)) | `ops.carbon_readings` |
 | `dq_checks` | hourly at :20 | last hour | `raw`, `ops` | `ops.dq_results`, `core.events` |
 | `ref_refresh` | monthly, 1st at 01:00 | n/a (full reload) | OurAirports, OpenSky aircraft DB, OpenFlights, Natural Earth | `ref.*` except `callsign_routes` |
 | `train_eta` | weekly Sun 03:00 | all labelled arrivals up to Sat 00:00 | Postgres extracts via DuckDB | MLflow, `ops.model_runs` |
-| `backup` | daily 04:00 | n/a | database | Cloudflare R2 |
+| `backup` | daily 04:00, deferrable by 12 h ¹ | n/a | database | Cloudflare R2 |
 | `flights_rebuild`, `events_rebuild` | manual only | given window | `raw.state_vectors` | `core.flights`, `core.events` |
 | `metar_backfill` | manual only | given window | Iowa Environmental Mesonet | `core.metar` |
+
+¹ These jobs have no schedule: the `carbon_deferral_sensor` (every 5 min) launches each nominal tick's run when the carbon intensity is green (< 200 gCO₂e/kWh), or no higher than every forecast hour before the forced start, or at the latest 2 h before the deadline (also when carbon-signal is unreachable). The window comes from the nominal tick, so a deferred run writes what an on-time run would have; `ops.job_runs.nominal_at` and `nominal_intensity_g_kwh` record the tick and its intensity ([ADR-0006](adr/0006-carbon-aware-operations.md), MK.6).
 
 ### `flights_sessionizer`
 

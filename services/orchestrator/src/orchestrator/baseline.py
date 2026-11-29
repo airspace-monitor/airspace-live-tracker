@@ -22,17 +22,13 @@ from statistics import median
 import psycopg
 from dagster import (
     Config,
-    DefaultScheduleStatus,
     OpExecutionContext,
-    RunRequest,
-    ScheduleEvaluationContext,
     job,
     op,
-    schedule,
 )
 
 from airspace_common.settings import JobsSettings
-from orchestrator.job_runs import recorded_run
+from orchestrator.job_runs import nominal_at, recorded_run
 from orchestrator.ref_refresh import check_shrink
 
 LOOKBACK = timedelta(days=28)
@@ -113,7 +109,9 @@ def baseline_recompute_op(context: OpExecutionContext, config: BaselineWindow) -
     start = datetime.fromisoformat(config.window_start)
     end = datetime.fromisoformat(config.window_end)
     settings = JobsSettings()
-    with recorded_run(settings, "baseline_recompute", start, end) as run:
+    with recorded_run(
+        settings, "baseline_recompute", start, end, nominal=nominal_at(context.run.tags)
+    ) as run:
         run.rows_out = recompute(run.conn, start, end)
     context.log.info(f"{run.rows_out} baseline rows")
 
@@ -127,19 +125,3 @@ def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
     """The 28 days before the tick's UTC day."""
     end = datetime.combine(tick.astimezone(UTC).date(), time(), UTC)
     return end - LOOKBACK, end
-
-
-@schedule(
-    job=baseline_recompute,
-    cron_schedule="0 2 * * *",
-    execution_timezone="UTC",
-    default_status=DefaultScheduleStatus.RUNNING,
-)
-def baseline_recompute_schedule(context: ScheduleEvaluationContext) -> RunRequest:
-    tick = context.scheduled_execution_time or datetime.now(UTC)
-    start, end = window_for_tick(tick)
-    window = {"window_start": start.isoformat(), "window_end": end.isoformat()}
-    return RunRequest(
-        run_key=window["window_end"],
-        run_config={"ops": {"baseline_recompute_op": {"config": window}}},
-    )

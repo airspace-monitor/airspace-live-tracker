@@ -12,17 +12,13 @@ from datetime import UTC, datetime, time, timedelta
 import psycopg
 from dagster import (
     Config,
-    DefaultScheduleStatus,
     OpExecutionContext,
-    RunRequest,
-    ScheduleEvaluationContext,
     job,
     op,
-    schedule,
 )
 
 from airspace_common.settings import JobsSettings
-from orchestrator.job_runs import recorded_run
+from orchestrator.job_runs import nominal_at, recorded_run
 from orchestrator.ref_refresh import check_shrink
 
 LOOKBACK = timedelta(days=28)
@@ -70,7 +66,9 @@ def routes_refresh_op(context: OpExecutionContext, config: RoutesWindow) -> None
     start = datetime.fromisoformat(config.window_start)
     end = datetime.fromisoformat(config.window_end)
     settings = JobsSettings()
-    with recorded_run(settings, "routes_refresh", start, end) as run:
+    with recorded_run(
+        settings, "routes_refresh", start, end, nominal=nominal_at(context.run.tags)
+    ) as run:
         run.rows_out = rebuild(run.conn, start, end)
     context.log.info(f"{run.rows_out} routes")
 
@@ -84,19 +82,3 @@ def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
     """The 28 days before the tick's UTC day."""
     end = datetime.combine(tick.astimezone(UTC).date(), time(), UTC)
     return end - LOOKBACK, end
-
-
-@schedule(
-    job=routes_refresh,
-    cron_schedule="30 8 * * *",
-    execution_timezone="UTC",
-    default_status=DefaultScheduleStatus.RUNNING,
-)
-def routes_refresh_schedule(context: ScheduleEvaluationContext) -> RunRequest:
-    tick = context.scheduled_execution_time or datetime.now(UTC)
-    start, end = window_for_tick(tick)
-    window = {"window_start": start.isoformat(), "window_end": end.isoformat()}
-    return RunRequest(
-        run_key=window["window_end"],
-        run_config={"ops": {"routes_refresh_op": {"config": window}}},
-    )
