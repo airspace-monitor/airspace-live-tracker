@@ -9,7 +9,7 @@ import pyarrow.parquet as pq
 from collector.archive import FLIGHTS_SCHEMA, STATES_SCHEMA, _flight_rows, _state_rows
 
 HERE = Path(__file__).parent
-T = 1795507200  # 2026-11-24 06:00:00 UTC
+T = 1795500000  # 2026-11-24 06:00:00 UTC
 
 
 def vector(icao24: str, lon: float, t: int) -> list:
