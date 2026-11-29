@@ -5,7 +5,7 @@ The working task list for the whole application, by milestone ([10](10-roadmap.m
 Status: ✅ done · 🟡 in progress · ⬜ to do · ⛔ blocked (the note says on what).
 Track: **A** = data platform, **B** = product & ML ([work split](10-roadmap.md#work-split)). Track A is owned by Dániel, Track B by Alek.
 
-*Last updated: 2026-11-28.*
+*Last updated: 2026-11-29.*
 
 ## What exists now
 
@@ -22,7 +22,7 @@ Track: **A** = data platform, **B** = product & ML ([work split](10-roadmap.md#w
 | Dashboards | Grafana "Airspace ops" on the tailnet (`airspace-vm:3001`) |
 | Stream worker | `services/stream` in the compose stack: squawk (Europe only, [D14](#decided-while-building)) and go-around events into `core.events` from every live snapshot |
 | Web app | `web/` React 19 + Vite: layout, live header from `/stats`, Events feed with cursor paging and map fly-to, tabs, attribution, bottom sheet. MapLibre + deck.gl map with altitude colours, smooth motion, hover, selected trail and aircraft card; all lazy-loaded |
-| Not started | ML scoring, ETA, destination, LLM |
+| Not started | ML scoring, LLM; ETA data/baselines and destination evaluation are in progress |
 | public-api | `services/api` serves all of M2.1 as `app_reader`: `/live/snapshot`, `/stats`, `/aircraft/{icao24}`, `/aircraft/{icao24}/track`, `/events`, `/live/stream` (SSE), `/health`. Runs in the compose stack on the VM (`127.0.0.1:8001`). CORS and an in-memory 60/10 s limiter are in the app; the Cloudflare edge rule is still an operator action |
 
 ## Open questions found while building
@@ -150,11 +150,11 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 | M4.3 | `/anomalies` endpoint and heatmap layer with legend | B | ⬜ | |
 | M4.4 | Anomaly evaluation (synthetic injection, events/day) and model card | B | ⬜ | |
 | M4.5 | MLflow on the VM (tailnet only); `ops.model_runs`; public Grafana Models dashboard | B | ⬜ | |
-| M4.6 | ETA training data, features, baselines B0 and B1 | B | ⬜ | |
+| M4.6 | ETA training data, features, baselines B0 and B1 | B | 🟡 | `ml/eta/`: read-only training-row SQL, shared feature functions, B0/B1 baseline code and CSV runner, with tests. The live extract/baseline run still needs the production DB, and the M4.7 model is separate. |
 | M4.7 | ETA LightGBM quantile models; weekly `train_eta`; promotion rule | B | ⬜ | |
 | M4.8 | ETA inference in the stream-worker; `/arrivals`; arrivals board | B | ⬜ | |
 | M4.9 | `destination_inference` (route lookup); top-3 in the aircraft card | B | ✅ | `services/orchestrator` job every 5 min joins active `core.flights` to `ref.callsign_routes`, writes top-3 shares to `ml.dest_predictions`; public-api returns the latest prediction and the card renders the bars with an “estimate” label. M4.10 evaluates accuracy. |
-| M4.10 | Destination accuracy vs the nearest-airport baseline; model cards | B | ⬜ | |
+| M4.10 | Destination accuracy vs the nearest-airport baseline; model cards | B | 🟡 | `ml/destination/`: evaluation SQL, pure top-1/top-3/nearest-airport evaluator, fixture tests and route-lookup model card. Live accuracy numbers still need a production-DB evaluation run before the card is final. |
 
 ## M5 · LLM (weeks 5–7)
 
