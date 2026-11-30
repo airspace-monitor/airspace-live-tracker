@@ -82,3 +82,45 @@ def test_month_chunks() -> None:
     ]
     one_day = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 2, tzinfo=UTC))
     assert list(month_chunks(*one_day)) == [(date(2026, 10, 1), date(2026, 10, 2))]
+
+
+def test_429_is_retried_after_a_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io as _io
+    import urllib.error
+    import urllib.request
+
+    from orchestrator import metar_backfill
+
+    calls: list[str] = []
+
+    class Ok:
+        def __enter__(self):
+            return _io.BytesIO(b"station,valid,metar\n")
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+    def urlopen(req, timeout):  # noqa: ANN001
+        calls.append(req.full_url)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", None, None)  # type: ignore[arg-type]
+        return Ok()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    waits: list[float] = []
+    assert metar_backfill.fetch_csv("http://iem/x", sleep=waits.append) == "station,valid,metar\n"
+    assert waits == [30.0, 60.0] and len(calls) == 3
+
+
+def test_other_http_errors_are_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+    import urllib.request
+
+    from orchestrator import metar_backfill
+
+    def urlopen(req, timeout):  # noqa: ANN001
+        raise urllib.error.HTTPError(req.full_url, 500, "boom", None, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(urllib.error.HTTPError):
+        metar_backfill.fetch_csv("http://iem/x", sleep=lambda s: None)
