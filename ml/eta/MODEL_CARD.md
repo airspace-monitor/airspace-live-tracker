@@ -52,26 +52,30 @@ final numbers before a model is promoted.
 - Destinations do not determine which flights receive an ETA.
 - The current training window is short because observed labels start on 2026-11-25.
 
-## Limited-history run — 2026-11-30
+## Expanded limited-history run — 2026-11-30
 
-This run validates the training pipeline; it is **not** the final last-full-week hold-out. It uses
-the full safe feature extractor (16 features; no `aircraft_50km`/`arrivals_30m`).
+This run validates the training pipeline after rebuilding the 18–25 November flight labels. It is
+**not** a full-month evaluation and the hold-out train window is only five days. It uses the full
+safe feature extractor (16 features; no `aircraft_50km`/`arrivals_30m`).
 
 | Item | Value |
 |---|---|
-| Window | 2026-11-25 to 2026-11-30 |
-| Train | arriving before 2026-11-28; 19,780 rows |
-| Test | arriving 2026-11-28 to 2026-12-01; 23,092 rows |
-| B0 MAE | 7.12 min |
-| B1 MAE (25 km bands) | 2.37 min |
-| B1 by reporting band | 0–50 km 1.85 min; 50–150 km 2.29 min; 150–400 km 2.90 min |
-| Model p50 MAE | **1.59 min** |
-| Model by reporting band | 0–50 km 0.59 min; 50–150 km 1.67 min; 150–400 km 2.35 min |
-| p10–p90 coverage | **0.642** (target 0.80) |
+| Window | 2026-11-18 to 2026-11-30 |
+| Train | arriving before 2026-11-23; 39,760 rows |
+| Test | arriving 2026-11-23 to 2026-11-30; 50,858 rows |
+| Rows after hold-out | 7,763 excluded |
+| B0 MAE | 7.54 min |
+| B1 MAE (25 km bands) | 2.49 min |
+| B1 by reporting band | 0–50 km 2.00 min; 50–150 km 2.41 min; 150–400 km 3.01 min |
+| Model p50 MAE | **1.77 min** |
+| Model by reporting band | 0–50 km 0.72 min; 50–150 km 1.94 min; 150–400 km 2.50 min |
+| p10–p90 coverage | **0.717** (target 0.80) |
 | `beats_b1` | true |
-| Status | Beats B1 on p50; interval coverage is too low; not promoted |
+| Status | Beats B1 on p50; interval coverage is still below target; not promoted |
 
-The model’s point estimate beats B1 on this limited-history split, but the p10–p90 range is not yet
-usable as an 80% range. Calibrate or widen the interval before displaying it in the Arrivals UI.
+The model’s point estimate beats B1, and coverage improved from 0.642 to 0.717 with more labels.
+The p10–p90 range is still not usable as an 80% range. Calibrate or widen the interval before
+displaying it as an 80% range in the Arrivals UI.
 
-The final ETA model must beat B1 on the final time-based hold-out, not on this limited-history run.
+The final ETA model must beat B1 on a proper time-based hold-out; this remains a limited-history
+run because the training side is only 18–23 November.
