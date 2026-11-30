@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { EVENTS_LIMIT, STATS_REFETCH_MS } from '../lib/config'
 import { getJson } from './client'
-import type { AircraftDetail, AircraftTrack, EventsPage, Snapshot, Stats } from './types'
+import type { AircraftDetail, AircraftTrack, Arrivals, EventsPage, Snapshot, Stats } from './types'
 
 export function useLiveSnapshot() {
   return useQuery({
@@ -64,5 +64,14 @@ export function useAircraftTrack(icao24: string | null, minutes = 60) {
     enabled: icao24 !== null,
     refetchInterval: 60_000,
     staleTime: 30_000,
+  })
+}
+
+export function useArrivals(airport: string) {
+  return useQuery({
+    queryKey: ['arrivals', airport],
+    queryFn: ({ signal }) => getJson<Arrivals>(`/arrivals?airport=${airport}`, signal),
+    refetchInterval: 30_000,
+    staleTime: 15_000,
   })
 }

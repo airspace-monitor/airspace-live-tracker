@@ -10,6 +10,7 @@ import structlog
 
 from airspace_common.log import configure_logging
 from airspace_common.settings import StreamSettings
+from ml.eta.predictor import EtaModel, load_model
 from stream.store import PgStore
 from stream.worker import process_pending
 
@@ -23,12 +24,12 @@ RECONNECT_SECONDS = 5
 HEARTBEAT = Path("/tmp/stream-heartbeat")
 
 
-def run_once(url: str) -> int:
+def run_once(url: str, eta_model: EtaModel | None) -> int:
     with psycopg.connect(url, autocommit=True) as conn:
-        return process_pending(PgStore(conn), datetime.now(UTC))
+        return process_pending(PgStore(conn), datetime.now(UTC), eta_model)
 
 
-def run_forever(url: str) -> None:
+def run_forever(url: str, eta_model: EtaModel | None) -> None:
     while True:
         try:
             with (
@@ -39,7 +40,7 @@ def run_forever(url: str) -> None:
                 log.info("stream_worker_connected")
                 store = PgStore(work)
                 while True:
-                    process_pending(store, datetime.now(UTC))
+                    process_pending(store, datetime.now(UTC), eta_model)
                     HEARTBEAT.touch()
                     for _ in listen.notifies(timeout=RECHECK_SECONDS, stop_after=1):
                         pass
@@ -53,11 +54,15 @@ def main() -> None:
     parser.add_argument("--once", action="store_true", help="process pending snapshots and exit")
     args = parser.parse_args()
     configure_logging("stream-worker")
-    url = StreamSettings().database_url.get_secret_value()
+    settings = StreamSettings()
+    url = settings.database_url.get_secret_value()
+    eta_model = load_model(settings.eta_model_dir)
+    if eta_model is None:
+        log.warning("eta_model_not_loaded", directory=str(settings.eta_model_dir))
     if args.once:
-        log.info("stream_worker_once", snapshots=run_once(url))
+        log.info("stream_worker_once", snapshots=run_once(url, eta_model))
     else:
-        run_forever(url)
+        run_forever(url, eta_model)
 
 
 if __name__ == "__main__":

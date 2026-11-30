@@ -12,6 +12,7 @@ from typing import Protocol
 import structlog
 
 from airspace_common.live import LIVE_WINDOW_SECONDS
+from ml.eta.predictor import EtaInput, EtaModel, EtaPrediction
 from stream.rules import (
     Airport,
     Event,
@@ -52,8 +53,17 @@ class Store(Protocol):
         """QNH of the station's latest METAR from the 90 min before `at`."""
         ...
 
-    def commit_snapshot(self, t: datetime, events: list[Event]) -> int:
-        """Inserts the events, sets the progress to `t`, commits. Returns how many were new."""
+    def eta_candidates(self, t: datetime) -> list[EtaInput]:
+        """Inbound candidates for the target airports at snapshot `t`."""
+        ...
+
+    def commit_snapshot(
+        self,
+        t: datetime,
+        events: list[Event],
+        eta_predictions: list[EtaPrediction] | None = None,
+    ) -> int:
+        """Inserts the events/predictions, sets progress to `t`, commits."""
         ...
 
 
@@ -76,7 +86,7 @@ def detect(store: Store, t: datetime, airports: list[Airport]) -> list[Event]:
     return events
 
 
-def process_pending(store: Store, now: datetime) -> int:
+def process_pending(store: Store, now: datetime, eta_model: EtaModel | None = None) -> int:
     """Processes every pending live snapshot. Returns how many snapshots were processed."""
     live_from = now - timedelta(seconds=LIVE_WINDOW_SECONDS)
     pending = store.pending_snapshots(live_from)
@@ -85,8 +95,19 @@ def process_pending(store: Store, now: datetime) -> int:
     airports = store.target_airports()
     for t in pending:
         events = detect(store, t, airports)
-        new = store.commit_snapshot(t, events)
+        eta_predictions = (
+            [eta_model.predict(candidate) for candidate in store.eta_candidates(t)]
+            if eta_model is not None
+            else None
+        )
+        if eta_predictions is None:
+            new = store.commit_snapshot(t, events)
+        else:
+            new = store.commit_snapshot(t, events, eta_predictions)
         if events:
             log.info("events_detected", snapshot_time=t.isoformat(), detected=len(events),
                      new=new, keys=[e.dedupe_key for e in events])  # fmt: skip
+        if eta_predictions:
+            log.info("eta_predictions_written", snapshot_time=t.isoformat(),
+                     predictions=len(eta_predictions))  # fmt: skip
     return len(pending)

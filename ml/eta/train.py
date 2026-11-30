@@ -152,6 +152,15 @@ def _prepare_categories(
     return train_features, test_features
 
 
+def _categories(train: pd.DataFrame) -> dict[str, list[str]]:
+    """The exact category order saved with the model and used by serving."""
+    return {
+        column: sorted(set(train[column].astype(str)) | {"unknown"})
+        for column in CATEGORICAL_FEATURES
+        if column in train
+    }
+
+
 def evaluate_predictions(
     *,
     train: pd.DataFrame,
@@ -303,6 +312,9 @@ def train_and_evaluate(
     )
     (output_dir / "features.json").write_text(
         json.dumps(metrics["features"], indent=2), encoding="utf-8"
+    )
+    (output_dir / "categories.json").write_text(
+        json.dumps(_categories(train), indent=2, sort_keys=True), encoding="utf-8"
     )
     return metrics
 

@@ -12,6 +12,8 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from ml.eta.predictor import EtaInput, EtaPrediction
+from stream.eta import candidate
 from stream.rules import (
     CLIMBING_MS,
     EMERGENCY_SQUAWKS,
@@ -44,6 +46,48 @@ INSERT INTO core.events
   (dedupe_key, ts, kind, severity, lon, lat, icao24, callsign, airport_icao, h3_r4, title, payload)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (dedupe_key) DO NOTHING
+"""
+
+INSERT_ETA = """
+INSERT INTO ml.eta_predictions
+  (predicted_at, flight_id, icao24, airport_icao, eta_p10, eta_p50, eta_p90,
+   distance_km, model_version)
+VALUES (%s, %s::uuid, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (flight_id, predicted_at) DO NOTHING
+"""
+
+ETA_CANDIDATES_SQL = """
+WITH state AS (
+  SELECT icao24, lat, lon, baro_altitude_m, geo_altitude_m, velocity_ms,
+         true_track_deg, vertical_rate_ms, on_ground
+  FROM raw.state_vectors
+  WHERE snapshot_time = %s
+),
+targets AS (
+  SELECT f.flight_id::text AS flight_id, f.icao24, a.icao AS airport_icao,
+         a.lat AS airport_lat, a.lon AS airport_lon, a.elevation_m,
+         ac.typecode
+  FROM core.flights f
+  JOIN ref.airports a ON a.is_target
+  LEFT JOIN ref.aircraft ac ON ac.icao24 = f.icao24
+  WHERE f.status = 'active'
+)
+SELECT t.flight_id, t.icao24, t.airport_icao, t.airport_lat, t.airport_lon,
+       t.elevation_m, t.typecode, s.lat, s.lon, s.baro_altitude_m, s.geo_altitude_m,
+       s.velocity_ms, s.true_track_deg, s.vertical_rate_ms, s.on_ground,
+       m.qnh_hpa, m.wind_dir_deg, m.wind_speed_ms, m.visibility_m, m.ceiling_m,
+       m.flight_category
+FROM targets t
+JOIN state s USING (icao24)
+LEFT JOIN LATERAL (
+  SELECT qnh_hpa, wind_dir_deg, wind_speed_ms, visibility_m, ceiling_m, flight_category
+  FROM core.metar
+  WHERE station = t.airport_icao
+    AND observed_at <= %s
+    AND observed_at > %s - interval '90 minutes'
+  ORDER BY observed_at DESC
+  LIMIT 1
+) m ON true
 """
 
 
@@ -146,7 +190,73 @@ class PgStore:
         ).fetchone()
         return None if row is None else float(row[0])
 
-    def commit_snapshot(self, t: datetime, events: list[Event]) -> int:
+    def eta_candidates(self, t: datetime) -> list[EtaInput]:
+        """Inbound candidates at snapshot `t`, one nearest airport per active flight."""
+        rows = self.conn.execute(ETA_CANDIDATES_SQL, (t, t, t)).fetchall()
+        best: dict[str, EtaInput] = {}
+        for row in rows:
+            (
+                flight_id,
+                icao24,
+                airport_icao,
+                airport_lat,
+                airport_lon,
+                elevation_m,
+                typecode,
+                lat,
+                lon,
+                baro_altitude_m,
+                geo_altitude_m,
+                velocity_ms,
+                true_track_deg,
+                vertical_rate_ms,
+                on_ground,
+                qnh_hpa,
+                wind_dir_deg,
+                wind_speed_ms,
+                visibility_m,
+                ceiling_m,
+                flight_category,
+            ) = row
+            if lat is None or lon is None:
+                continue
+            candidate_row = candidate(
+                at=t,
+                flight_id=str(flight_id),
+                icao24=str(icao24),
+                airport_icao=str(airport_icao),
+                state_lat=float(lat),
+                state_lon=float(lon),
+                airport_lat=float(airport_lat),
+                airport_lon=float(airport_lon),
+                airport_elevation_m=None if elevation_m is None else float(elevation_m),
+                baro_altitude_m=None if baro_altitude_m is None else float(baro_altitude_m),
+                geo_altitude_m=None if geo_altitude_m is None else float(geo_altitude_m),
+                velocity_ms=None if velocity_ms is None else float(velocity_ms),
+                true_track_deg=None if true_track_deg is None else float(true_track_deg),
+                vertical_rate_ms=None if vertical_rate_ms is None else float(vertical_rate_ms),
+                on_ground=on_ground,
+                qnh_hpa=None if qnh_hpa is None else float(qnh_hpa),
+                wind_dir_deg=None if wind_dir_deg is None else float(wind_dir_deg),
+                wind_speed_ms=None if wind_speed_ms is None else float(wind_speed_ms),
+                visibility_m=None if visibility_m is None else float(visibility_m),
+                ceiling_m=None if ceiling_m is None else float(ceiling_m),
+                flight_category=None if flight_category is None else str(flight_category),
+                typecode=None if typecode is None else str(typecode),
+            )
+            if candidate_row is None:
+                continue
+            previous = best.get(candidate_row.flight_id)
+            if previous is None or candidate_row.distance_km < previous.distance_km:
+                best[candidate_row.flight_id] = candidate_row
+        return list(best.values())
+
+    def commit_snapshot(
+        self,
+        t: datetime,
+        events: list[Event],
+        eta_predictions: list[EtaPrediction] | None = None,
+    ) -> int:
         new = 0
         with self.conn.transaction():
             for e in events:
@@ -156,5 +266,20 @@ class PgStore:
                      e.airport_icao, e.h3_r4, e.title, Jsonb(e.payload)),
                 )  # fmt: skip
                 new += cur.rowcount
+            for p in eta_predictions or ():
+                self.conn.execute(
+                    INSERT_ETA,
+                    (
+                        p.predicted_at,
+                        p.flight_id,
+                        p.icao24,
+                        p.airport_icao,
+                        p.eta_p10,
+                        p.eta_p50,
+                        p.eta_p90,
+                        p.distance_km,
+                        p.model_version,
+                    ),
+                )
             self.conn.execute("UPDATE ops.stream_state SET last_snapshot_time = %s", (t,))
         return new

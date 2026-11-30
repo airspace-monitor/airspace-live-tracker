@@ -80,10 +80,12 @@ def height_above_airport_m(
     *,
     baro_altitude_m: float | None,
     geo_altitude_m: float | None,
-    airport_elevation_m: float,
+    airport_elevation_m: float | None,
     qnh_hpa: float | None = None,
 ) -> float | None:
     """Height above the airport, using the QNH correction when both baro and QNH exist."""
+    if airport_elevation_m is None:
+        return None
     if baro_altitude_m is not None:
         corrected = (
             baro_altitude_m + 8.3 * (qnh_hpa - 1013.25) if qnh_hpa is not None else baro_altitude_m

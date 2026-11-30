@@ -92,6 +92,17 @@ class AircraftDestination:
 
 
 @dataclass(frozen=True, slots=True)
+class AircraftEta:
+    """The latest `ml.eta_predictions` row for the aircraft's active flight."""
+
+    airport_icao: str
+    p10: datetime
+    p50: datetime
+    p90: datetime
+    model_version: str
+
+
+@dataclass(frozen=True, slots=True)
 class AircraftDetail:
     """`GET /aircraft/{icao24}`. The enrichment fields stay NULL until `ref` and `core` fill."""
 
@@ -106,6 +117,28 @@ class AircraftDetail:
     dep_icao: str | None
     dep_source: str | None
     destination: AircraftDestination | None = None
+    eta: AircraftEta | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ArrivalFlight:
+    """One row of `GET /arrivals`."""
+
+    icao24: str
+    callsign: str | None
+    dep_icao: str | None
+    eta_p50: datetime
+    eta_p10: datetime | None
+    eta_p90: datetime | None
+    distance_km: float
+    phase: str
+
+
+@dataclass(frozen=True, slots=True)
+class Arrivals:
+    airport_icao: str
+    generated_at: datetime
+    flights: tuple[ArrivalFlight, ...]
 
 
 @dataclass(frozen=True, slots=True)

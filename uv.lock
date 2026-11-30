@@ -216,6 +216,7 @@ version = "0.1.0"
 source = { editable = "services/stream" }
 dependencies = [
     { name = "airspace-common" },
+    { name = "airspace-ml" },
     { name = "psycopg", extra = ["binary"] },
     { name = "structlog" },
 ]
@@ -223,6 +224,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "airspace-common", editable = "libs/airspace_common" },
+    { name = "airspace-ml", editable = "ml" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "structlog", specifier = ">=24.4" },
 ]

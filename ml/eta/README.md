@@ -58,6 +58,32 @@ The trainer:
 For the final time split, omit both hold-out flags; the default is the last full UTC week. A model
 must beat B1 on that final hold-out before promotion.
 
+## Serving the model
+
+M4.8 loads the three boosters in the stream-worker. Copy the artifact directory to the VM:
+
+```bash
+sudo mkdir -p /srv/airspace/models/eta
+sudo cp /path/to/artifacts-final/* /srv/airspace/models/eta/
+```
+
+The stream-worker manifest mounts `/srv/airspace/models/eta` at `/models/eta` and sets
+`ETA_MODEL_DIR=/models/eta`. The directory must contain:
+
+```text
+eta_p10.txt
+eta_p50.txt
+eta_p90.txt
+features.json
+categories.json
+metrics.json
+```
+
+If the files are absent, `ETA_MODEL_DIR` is unset, or the model cannot load, the stream-worker
+logs `eta_model_not_loaded` and keeps processing events; the map and event feed are unaffected.
+Trainer artifacts now include `categories.json`; for an existing artifact directory, generate it
+from the same training split before deploying.
+
 ## Running the baseline evaluator
 
 ```bash

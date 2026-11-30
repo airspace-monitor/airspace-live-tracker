@@ -107,9 +107,7 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
           {data?.eta ? (
             <p className="mt-0.5 font-mono text-[11px] text-text">
               {formatUtcTime(data.eta.p50)}{' '}
-              <span className="text-muted">
-                ({formatUtcTime(data.eta.p10)}–{formatUtcTime(data.eta.p90)})
-              </span>
+              <span className="text-muted">to {data.eta.airport_icao} · estimate</span>
             </p>
           ) : (
             <p className="mt-0.5 text-[11px] text-muted">—</p>

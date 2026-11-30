@@ -1,6 +1,6 @@
 """Read-only database access for public-api, as role `app_reader`."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Protocol
 
 from psycopg_pool import ConnectionPool
@@ -9,6 +9,9 @@ from airspace_common.live import LIVE_WINDOW_SECONDS
 from api.models import (
     AircraftDestination,
     AircraftDetail,
+    AircraftEta,
+    ArrivalFlight,
+    Arrivals,
     DestinationCandidate,
     EventRow,
     Snapshot,
@@ -90,7 +93,8 @@ WITH state AS (
 )
 SELECT state.*, a.registration, a.typecode, a.operator, al.name,
        f.flight_id::text, f.first_seen, f.dep_icao, f.dep_source,
-       d.predicted_at, d.method, d.candidates
+       d.predicted_at, d.method, d.candidates,
+       e.airport_icao, e.eta_p10, e.eta_p50, e.eta_p90, e.model_version
 FROM state
 LEFT JOIN ref.aircraft a ON a.icao24 = state.icao24
 LEFT JOIN ref.airlines al ON al.icao = upper(left(state.callsign, 3))
@@ -102,6 +106,50 @@ LEFT JOIN LATERAL (
   ORDER BY predicted_at DESC
   LIMIT 1
 ) d ON true
+LEFT JOIN LATERAL (
+  SELECT airport_icao, eta_p10, eta_p50, eta_p90, model_version
+  FROM ml.eta_predictions
+  WHERE flight_id = f.flight_id
+  ORDER BY predicted_at DESC
+  LIMIT 1
+) e ON true
+"""
+
+_ARRIVALS_SQL = """
+WITH latest_pred AS (
+  SELECT DISTINCT ON (p.flight_id)
+         p.flight_id, p.icao24, p.airport_icao, p.eta_p10, p.eta_p50, p.eta_p90,
+         p.distance_km
+  FROM ml.eta_predictions p
+  WHERE p.airport_icao = %s
+    AND p.predicted_at >= now() - interval '5 minutes'
+  ORDER BY p.flight_id, p.predicted_at DESC
+)
+SELECT p.icao24, f.callsign, f.dep_icao, p.eta_p10, p.eta_p50, p.eta_p90,
+       p.distance_km, f.arrived_at, s.vertical_rate_ms
+FROM latest_pred p
+JOIN core.flights f ON f.flight_id = p.flight_id
+LEFT JOIN LATERAL (
+  SELECT vertical_rate_ms
+  FROM raw.state_vectors
+  WHERE icao24 = p.icao24
+  ORDER BY snapshot_time DESC
+  LIMIT 1
+) s ON true
+UNION ALL
+SELECT f.icao24, f.callsign, f.dep_icao, NULL, f.arrived_at, NULL,
+       NULL, f.arrived_at, s.vertical_rate_ms
+FROM core.flights f
+LEFT JOIN LATERAL (
+  SELECT vertical_rate_ms
+  FROM raw.state_vectors
+  WHERE icao24 = f.icao24
+  ORDER BY snapshot_time DESC
+  LIMIT 1
+) s ON true
+WHERE f.arr_icao = %s
+  AND f.arrived_at >= now() - interval '10 minutes'
+ORDER BY eta_p50 NULLS LAST
 """
 
 # DISTINCT ON keeps one point per reported position, taking the freshest snapshot for it.
@@ -149,6 +197,8 @@ class Store(Protocol):
     def stats(self) -> Stats: ...
 
     def aircraft(self, icao24: str) -> AircraftDetail | None: ...
+
+    def arrivals(self, airport_icao: str) -> Arrivals: ...
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]: ...
 
@@ -278,6 +328,15 @@ class PgStore:
                     for candidate in (row[23] or [])
                 ),
             )
+        eta = None
+        if row[24] is not None:
+            eta = AircraftEta(
+                airport_icao=str(row[24]),
+                p10=row[25],
+                p50=row[26],
+                p90=row[27],
+                model_version=str(row[28]),
+            )
         return AircraftDetail(
             snapshot_time=row[0],
             state=_state_row(row[1:13]),
@@ -290,6 +349,41 @@ class PgStore:
             dep_icao=_as_str(row[19]),
             dep_source=_as_str(row[20]),
             destination=destination,
+            eta=eta,
+        )
+
+    def arrivals(self, airport_icao: str) -> Arrivals:
+        with self._pool.connection() as conn:
+            rows = conn.execute(_ARRIVALS_SQL, (airport_icao, airport_icao)).fetchall()
+        flights: list[ArrivalFlight] = []
+        for row in rows:
+            arrived_at = row[7]
+            distance = row[6]
+            phase = (
+                "landed"
+                if arrived_at is not None
+                else "approach"
+                if distance is not None and float(distance) <= 30
+                else "descent"
+                if row[8] is not None and float(row[8]) <= -2
+                else "cruise"
+            )
+            flights.append(
+                ArrivalFlight(
+                    icao24=str(row[0]),
+                    callsign=_as_str(row[1]),
+                    dep_icao=_as_str(row[2]),
+                    eta_p50=row[4],
+                    eta_p10=row[3],
+                    eta_p90=row[5],
+                    distance_km=0.0 if distance is None else float(distance),
+                    phase=phase,
+                )
+            )
+        return Arrivals(
+            airport_icao=airport_icao,
+            generated_at=datetime.now(UTC),
+            flights=tuple(flights),
         )
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]:
