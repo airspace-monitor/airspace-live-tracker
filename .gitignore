@@ -21,6 +21,10 @@ __pycache__/
 node_modules/
 dist/
 
+# Local model artifacts (M4.7)
+ml/eta/artifacts/
+ml/eta/artifacts-test/
+
 # Local notes
 docs/review-notes.md
 

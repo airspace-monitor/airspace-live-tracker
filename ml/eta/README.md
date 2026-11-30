@@ -27,6 +27,31 @@ height, vertical rate, track/bearing difference, hour/day, METAR fields, arrival
 
 Both are computed by `ml.eta.baselines`; B1 is learned only from the training side of the split.
 
+## M4.7 training
+
+The safe feature extractor is `dataset_features.sql`; it deliberately omits the expensive
+`aircraft_50km` and `arrivals_30m` correlated counts. Start with this smaller extractor, verify the
+baseline, then add those context features as a separate batch pass.
+
+```bash
+psql "$DATABASE_URL" -f ml/eta/dataset_features.sql > /tmp/eta_features.csv
+
+uv run python -m ml.eta.train /tmp/eta_features.csv \
+  --holdout-start 2026-11-28T00:00:00Z \
+  --output-dir /tmp/eta-model
+```
+
+The trainer:
+
+- assigns whole flights to train or test by `arrived_at`;
+- trains LightGBM quantile models for p10, p50 and p90;
+- enforces `p10 <= p50 <= p90`;
+- evaluates p50 MAE, p10–p90 coverage and B0/B1 on the same test rows;
+- writes `metrics.json`, `features.json` and the three model files.
+
+For the final time split, omit `--holdout-start`; the default is the last full UTC week. A model
+must beat B1 on that final hold-out before promotion.
+
 ## Running
 
 ```bash
