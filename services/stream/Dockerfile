@@ -17,6 +17,10 @@ COPY services/stream services/stream
 RUN uv sync --frozen --no-dev --no-editable --package airspace-stream
 
 FROM python:3.12-slim-bookworm
+# LightGBM (loaded for ETA inference) needs the GNU OpenMP runtime.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10004 stream
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
