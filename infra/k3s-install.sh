@@ -44,7 +44,7 @@ rm -f "$config"
 
 if ! k3s --version 2>/dev/null | grep -q "${K3S_VERSION}"; then
   # The official installer verifies the binary's checksum; the version is pinned.
-  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" sh -
+  curl -sfL --retry 5 --retry-all-errors https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" sh -
 elif $changed; then
   sudo systemctl restart k3s  # a changed config.yaml only applies on restart
 fi
