@@ -249,7 +249,7 @@ Keeps the target airports' weather current for go-around heights (QNH), the sess
 
 Manual only, for the period before `metar_fetch` started (aviationweather.gov keeps 15 days).
 
-- Downloads the Iowa Environmental Mesonet ASOS archive (`METAR_BACKFILL_URL`) for the target airports, one CSV request per calendar month of the window, routine and special reports. The window is at most 400 days.
+- Downloads the Iowa Environmental Mesonet ASOS archive (`METAR_BACKFILL_URL`) for the target airports, one CSV request per calendar month of the window, routine and special reports, 10 s apart. IEM answers back-to-back requests with 429; a 429 is retried after 30, 60 and 120 s (or its `Retry-After`). The window is at most 400 days.
 - Every field comes from the raw report, because IEM's columns are rounded US units: wind (KT or MPS), visibility as in `metar_fetch` (statute miles as the fallback), the lowest BKN/OVC/VV base, temperature and dew point, QNH (`Q` hPa, or `A` inHg × 33.8639). Remarks after `RMK` are ignored. The flight category uses the usual thresholds: LIFR below 500 ft or 1 SM, IFR below 1,000 ft or 3 SM, MVFR up to 3,000 ft or 5 SM.
 - Raw text is stored with its `METAR`/`SPECI` prefix, like `metar_fetch`'s. Inserts use `ON CONFLICT DO NOTHING`, so a report `metar_fetch` stored is kept and a rerun writes nothing; `rows_out` counts new reports.
 

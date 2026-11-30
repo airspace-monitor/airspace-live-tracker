@@ -17,9 +17,11 @@ does. Raw text is stored with its `METAR`/`SPECI` prefix, like `metar_fetch` sto
 import csv
 import io
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 
 import psycopg
@@ -41,6 +43,9 @@ from orchestrator.metar import (
 USER_AGENT = "airspace-monitor metar_backfill"
 TIMEOUT_S = 120
 MAX_WINDOW = timedelta(days=400)
+# IEM answers back-to-back requests with 429: wait between months, and back off on a 429.
+REQUEST_GAP_S = 10.0
+RETRY_WAITS_S = (30.0, 60.0, 120.0)
 MS_TO_MS = 1.0
 INHG_TO_HPA = 33.8639
 
@@ -162,10 +167,19 @@ def parse_csv(text: str) -> list[Metar]:
     return out
 
 
-def fetch_csv(url: str) -> str:
+def fetch_csv(url: str, sleep: Callable[[float], None] = time.sleep) -> str:
+    """GETs one CSV, waiting and retrying on 429 (Retry-After when IEM sends one)."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-        return r.read().decode("utf-8")
+    for wait in (*RETRY_WAITS_S, None):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+                return r.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 429 or wait is None:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            sleep(float(retry_after) if retry_after and retry_after.isdigit() else wait)
+    raise AssertionError("unreachable")
 
 
 def insert(conn: psycopg.Connection, metars: Iterable[Metar]) -> int:
@@ -185,7 +199,9 @@ def backfill(
     stations = target_stations(conn)
     wanted = set(stations)
     parsed = written = 0
-    for day1, day2 in month_chunks(start, end):
+    for i, (day1, day2) in enumerate(month_chunks(start, end)):
+        if i:
+            time.sleep(REQUEST_GAP_S)
         metars = {
             (m.station, m.observed_at): m
             for m in parse_csv(fetch_csv(iem_url(base_url, stations, day1, day2)))
