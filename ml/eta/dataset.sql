@@ -74,7 +74,7 @@ SELECT flight_id, airport_icao, snapshot_time, arrived_at,
        height_above_airport_m,
        vertical_rate_ms,
        true_track_deg, bearing_deg,
-       ((true_track_deg - bearing_deg + 540) % 360) - 180 AS track_diff_deg,
+       ((true_track_deg - bearing_deg + 540)::numeric % 360) - 180 AS track_diff_deg,
        extract(hour FROM snapshot_time AT TIME ZONE 'UTC') AS hour_of_day,
        extract(isodow FROM snapshot_time AT TIME ZONE 'UTC') AS day_of_week,
        arrivals_30m, aircraft_50km, qnh_hpa, wind_dir_deg, wind_speed_ms, gust_ms,
@@ -94,7 +94,7 @@ FROM (
   WHERE NOT e.on_ground
     AND e.distance_km <= 400
     AND e.true_track_deg IS NOT NULL
-    AND abs(((e.true_track_deg - e.bearing_deg + 540) % 360) - 180) <= 30
+    AND abs(((e.true_track_deg - e.bearing_deg + 540)::numeric % 360) - 180) <= 30
     AND (e.descending_recent OR (e.baro_altitude_m IS NOT NULL AND e.baro_altitude_m <= 7000))
 ) candidate
 ORDER BY flight_id, snapshot_time
