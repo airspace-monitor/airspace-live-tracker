@@ -44,3 +44,20 @@ remains a placeholder until M4.7/M4.8.
 - The candidate rule cannot predict long holdings or runway changes.
 - B1 is only available for airport/band combinations present in the training window.
 - Destinations do not determine which flights receive an ETA.
+
+
+## Provisional run — 2026-11-30
+
+This run validates the pipeline; it is **not** the final last-full-week hold-out.
+
+| Item | Value |
+|---|---|
+| Window | 2026-11-25 to 2026-11-30 |
+| Train | 2026-11-25 to 2026-11-28, 19,794 rows |
+| Test | 2026-11-28 to 2026-11-30, 20,022 rows |
+| B0 MAE | 7.19 min |
+| B1 MAE | 3.65 min |
+| B1 by band | 0–50 km 2.80 min; 50–150 km 3.16 min; 150–400 km 4.85 min |
+| Status | Provisional; not the final split |
+
+The final ETA model must beat B1 on the final time-based hold-out, not on this provisional run.
