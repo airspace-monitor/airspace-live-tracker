@@ -54,16 +54,24 @@ final numbers before a model is promoted.
 
 ## Limited-history run — 2026-11-30
 
-This run validates the pipeline; it is **not** the final last-full-week hold-out.
+This run validates the training pipeline; it is **not** the final last-full-week hold-out. It uses
+the full safe feature extractor (16 features; no `aircraft_50km`/`arrivals_30m`).
 
 | Item | Value |
 |---|---|
 | Window | 2026-11-25 to 2026-11-30 |
 | Train | arriving before 2026-11-28; 19,780 rows |
-| Test | arriving 2026-11-28 to 2026-12-01; 20,036 rows |
-| B0 MAE | 7.19 min |
-| B1 MAE (25 km bands) | 2.39 min |
-| B1 by reporting band | 0–50 km 1.84 min; 50–150 km 2.28 min; 150–400 km 2.95 min |
-| Status | Limited history; not the final split |
+| Test | arriving 2026-11-28 to 2026-12-01; 23,092 rows |
+| B0 MAE | 7.12 min |
+| B1 MAE (25 km bands) | 2.37 min |
+| B1 by reporting band | 0–50 km 1.85 min; 50–150 km 2.29 min; 150–400 km 2.90 min |
+| Model p50 MAE | **1.59 min** |
+| Model by reporting band | 0–50 km 0.59 min; 50–150 km 1.67 min; 150–400 km 2.35 min |
+| p10–p90 coverage | **0.642** (target 0.80) |
+| `beats_b1` | true |
+| Status | Beats B1 on p50; interval coverage is too low; not promoted |
+
+The model’s point estimate beats B1 on this limited-history split, but the p10–p90 range is not yet
+usable as an 80% range. Calibrate or widen the interval before displaying it in the Arrivals UI.
 
 The final ETA model must beat B1 on the final time-based hold-out, not on this limited-history run.
