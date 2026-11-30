@@ -5,7 +5,7 @@ The working task list for the whole application, by milestone ([10](10-roadmap.m
 Status: ✅ done · 🟡 in progress · ⬜ to do · ⛔ blocked (the note says on what).
 Track: **A** = data platform, **B** = product & ML ([work split](10-roadmap.md#work-split)). Track A is owned by Dániel, Track B by Alek.
 
-*Last updated: 2026-11-29.*
+*Last updated: 2026-11-30.*
 
 ## What exists now
 
@@ -187,7 +187,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
-| M6.1 | README architecture diagram and demo video | both | ⬜ | |
+| M6.1 | README architecture diagram and demo video | both | 🟡 | Root README now has detailed context/components/data-flow/deployment diagrams and a demo section; [`docs/demo-script.md`](demo-script.md) has the full recording storyboard, narration and checklist. The actual video still needs to be recorded and hosted. |
 | M6.2 | Final model cards | B | ⬜ | |
 | M6.3 | Final report | both | ⬜ | |
 
