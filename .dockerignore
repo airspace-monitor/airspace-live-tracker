@@ -11,3 +11,4 @@ spool/
 .mypy_cache/
 docs/
 node_modules/
+ml/eta/artifacts*/
