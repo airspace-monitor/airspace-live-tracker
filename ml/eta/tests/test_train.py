@@ -47,10 +47,30 @@ def test_prepare_frame_derives_bands_and_keeps_positive_targets() -> None:
 
 def test_split_keeps_a_flight_on_one_side() -> None:
     prepared = prepare_frame(frame())
-    train, test = split_by_flight(prepared, datetime(2026, 11, 27, tzinfo=UTC))
+    train, test = split_by_flight(
+        prepared,
+        datetime(2026, 11, 27, tzinfo=UTC),
+        datetime(2026, 11, 29, tzinfo=UTC),
+    )
 
     assert set(train["flight_id"]) == {"train-flight"}
     assert set(test["flight_id"]) == {"test-flight"}
+
+
+def test_split_excludes_flights_after_the_holdout_end() -> None:
+    prepared = prepare_frame(frame())
+    extra = prepared.iloc[[0]].copy()
+    extra["flight_id"] = "after-flight"
+    extra["arrived_at"] = datetime(2026, 12, 1, tzinfo=UTC)
+    prepared = pd.concat([prepared, extra], ignore_index=True)
+
+    _, test = split_by_flight(
+        prepared,
+        datetime(2026, 11, 27, tzinfo=UTC),
+        datetime(2026, 11, 29, tzinfo=UTC),
+    )
+
+    assert "after-flight" not in set(test["flight_id"])
 
 
 def test_evaluate_reports_model_b0_b1_and_coverage() -> None:

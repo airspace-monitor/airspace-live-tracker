@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
-from ml.eta.baselines import EtaRow, b1_table, evaluate, last_full_week
+from ml.eta.baselines import EtaRow, b1_baseline, evaluate, last_full_week
 from ml.eta.features import (
     angle_difference_deg,
     b0_seconds,
+    b1_band,
     bearing_deg,
     distance_band,
     distance_km,
@@ -27,6 +28,9 @@ def test_distance_bands() -> None:
     assert distance_band(49.9) == "0-50"
     assert distance_band(50) == "50-150"
     assert distance_band(150) == "150-400"
+    assert b1_band(49.9) == 1
+    assert b1_band(50) == 2
+    assert b1_band(150) == 6
 
 
 def test_inbound_candidate_needs_track_radius_and_descent_or_low_altitude() -> None:
@@ -92,14 +96,23 @@ def test_b0_uses_distance_over_speed() -> None:
     assert b0_seconds(100, None) is None
 
 
-def test_b1_is_the_median_per_airport_and_band() -> None:
+def test_b1_is_the_median_per_airport_and_25_km_band() -> None:
     rows = [
         EtaRow("f1", "LOWW", T0, T0.replace(minute=5), 10, 50),
-        EtaRow("f2", "LOWW", T0, T0.replace(minute=7), 20, 50),
-        EtaRow("f3", "LOWW", T0, T0.replace(minute=9), 30, 50),
+        EtaRow("f2", "LOWW", T0, T0.replace(minute=7), 15, 50),
+        EtaRow("f3", "LOWW", T0, T0.replace(minute=9), 24, 50),
     ]
-    table = b1_table(rows)
-    assert table[("LOWW", "0-50")] == 420
+    baseline = b1_baseline(rows)
+    assert baseline.by_band[("LOWW", 0)] == 420
+    assert baseline.by_airport["LOWW"] == 420
+
+
+def test_b1_falls_back_to_the_airport_median_for_an_unseen_band() -> None:
+    rows = [EtaRow("f1", "LOWW", T0, T0.replace(minute=5), 10, 50)]
+    baseline = b1_baseline(rows)
+    unseen = EtaRow("f2", "LOWW", T0, T0.replace(minute=9), 390, 50)
+
+    assert baseline.predict(unseen) == 300
 
 
 def test_last_full_week_is_the_previous_monday_to_monday() -> None:
@@ -120,3 +133,19 @@ def test_evaluate_learns_b1_only_from_the_train_window() -> None:
     assert result["b0_n"] == 1
     assert result["b1_n"] == 1
     assert result["b1_mae_min"] == 2  # train median 6 min vs test 8 min
+
+
+def test_evaluate_excludes_rows_after_the_holdout_end() -> None:
+    rows = [
+        EtaRow("train", "LOWW", T0, T0.replace(minute=6), 20, 50),
+        EtaRow("test", "LOWW", T0.replace(day=23), T0.replace(day=23, minute=8), 20, 50),
+        EtaRow("after", "LOWW", T0.replace(day=25), T0.replace(day=25, minute=8), 20, 50),
+    ]
+    result = evaluate(
+        rows,
+        holdout_start=datetime(2026, 11, 23, tzinfo=UTC),
+        holdout_end=datetime(2026, 11, 24, tzinfo=UTC),
+    )
+
+    assert result["test_rows"] == 1
+    assert result["b1_n"] == 1

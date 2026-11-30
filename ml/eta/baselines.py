@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
 
-from ml.eta.features import b0_seconds, distance_band
+from ml.eta.features import b0_seconds, b1_band, distance_band
 
 
 @dataclass(frozen=True)
@@ -25,23 +25,53 @@ class EtaRow:
 
     @property
     def band(self) -> str:
+        """Coarse reporting band; not the B1 lookup key."""
         return distance_band(self.distance_km)
+
+    @property
+    def b1_band(self) -> int:
+        """25 km B1 lookup bucket."""
+        return b1_band(self.distance_km)
 
     @property
     def b0(self) -> float | None:
         return b0_seconds(self.distance_km, self.ground_speed_ms)
 
 
-def b1_table(rows: list[EtaRow]) -> dict[tuple[str, str], float]:
-    """Median target seconds by (airport, 25 km band), the B1 definition."""
-    grouped: dict[tuple[str, str], list[float]] = defaultdict(list)
+@dataclass(frozen=True)
+class B1Baseline:
+    """B1 medians by 25 km band, with an airport-wide fallback for unseen bands."""
+
+    by_band: dict[tuple[str, int], float]
+    by_airport: dict[str, float]
+
+    def predict(self, row: EtaRow) -> float | None:
+        band_value = self.by_band.get((row.airport_icao, row.b1_band))
+        if band_value is not None:
+            return band_value
+        return self.by_airport.get(row.airport_icao)
+
+
+def b1_baseline(rows: list[EtaRow]) -> B1Baseline:
+    """Learn B1 from training rows only."""
+    by_band: dict[tuple[str, int], list[float]] = defaultdict(list)
+    by_airport: dict[str, list[float]] = defaultdict(list)
     for row in rows:
-        grouped[(row.airport_icao, row.band)].append(row.target_seconds)
-    return {key: median(values) for key, values in grouped.items()}
+        by_band[(row.airport_icao, row.b1_band)].append(row.target_seconds)
+        by_airport[row.airport_icao].append(row.target_seconds)
+    return B1Baseline(
+        by_band={key: median(values) for key, values in by_band.items()},
+        by_airport={key: median(values) for key, values in by_airport.items()},
+    )
 
 
-def b1_prediction(row: EtaRow, table: dict[tuple[str, str], float]) -> float | None:
-    return table.get((row.airport_icao, row.band))
+def b1_table(rows: list[EtaRow]) -> dict[tuple[str, int], float]:
+    """Compatibility view of the 25 km B1 table."""
+    return b1_baseline(rows).by_band
+
+
+def b1_prediction(row: EtaRow, table: B1Baseline) -> float | None:
+    return table.predict(row)
 
 
 def mae(pairs: list[tuple[float, float]]) -> float:
@@ -59,11 +89,26 @@ def last_full_week(now: datetime) -> tuple[datetime, datetime]:
     return this_monday - timedelta(days=7), this_monday
 
 
-def evaluate(rows: list[EtaRow], holdout_start: datetime) -> dict[str, object]:
-    """Time split, B0/B1 MAE overall and by band, with B1 learned only from train rows."""
-    train = [row for row in rows if row.snapshot_time < holdout_start]
-    test = [row for row in rows if row.snapshot_time >= holdout_start]
-    table = b1_table(train)
+def evaluate(
+    rows: list[EtaRow],
+    holdout_start: datetime,
+    holdout_end: datetime | None = None,
+) -> dict[str, object]:
+    """Whole-flight time split, B0/B1 MAE overall and by band.
+
+    The test window is optional. When given, rows arriving after it are excluded and B1 is
+    learned only from flights that arrived before the hold-out.
+    """
+    start = holdout_start.astimezone(UTC)
+    end = None if holdout_end is None else holdout_end.astimezone(UTC)
+    train = [row for row in rows if row.arrived_at.astimezone(UTC) < start]
+    test = [
+        row
+        for row in rows
+        if row.arrived_at.astimezone(UTC) >= start
+        and (end is None or row.arrived_at.astimezone(UTC) < end)
+    ]
+    baseline = b1_baseline(train)
 
     b0_pairs: list[tuple[float, float]] = []
     b1_pairs: list[tuple[float, float]] = []
@@ -72,7 +117,7 @@ def evaluate(rows: list[EtaRow], holdout_start: datetime) -> dict[str, object]:
         actual = row.target_seconds
         if row.b0 is not None:
             b0_pairs.append((row.b0, actual))
-        predicted_b1 = b1_prediction(row, table)
+        predicted_b1 = baseline.predict(row)
         if predicted_b1 is not None:
             b1_pairs.append((predicted_b1, actual))
             bucket = bands.setdefault(row.band, {"n": 0, "_b1": []})

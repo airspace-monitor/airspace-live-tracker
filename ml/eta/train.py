@@ -1,6 +1,6 @@
 """Train the M4.7 ETA quantile models.
 
-The CLI reads a feature CSV produced by `ml/eta/dataset_features.sql`, assigns whole flights to a
+The CLI reads a feature CSV produced by `ml/eta/extract_range.sh`, assigns whole flights to a
 time-based hold-out, trains LightGBM p10/p50/p90 quantile regressors, evaluates them against B0/B1
 and writes the model artifacts and metrics. MLflow/Dagster promotion is deliberately a thin wrapper
 around this script.
@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ml.eta.baselines import EtaRow, b1_table, last_full_week
+from ml.eta.baselines import B1Baseline, EtaRow, b1_baseline, last_full_week
 
 NUMERIC_FEATURES = [
     "distance_km",
@@ -78,17 +78,31 @@ def prepare_frame(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def split_by_flight(
-    frame: pd.DataFrame, holdout_start: datetime
+    frame: pd.DataFrame,
+    holdout_start: datetime,
+    holdout_end: datetime | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Keep every snapshot of a flight on one side of the hold-out."""
+    """Keep every snapshot of a flight on one side of the hold-out.
+
+    Train flights arrive before ``holdout_start``; test flights arrive in
+    ``[holdout_start, holdout_end)``. Flights arriving after ``holdout_end`` are excluded so the
+    final split is the documented full week, not the current partial week.
+    """
     cutoff = pd.Timestamp(holdout_start)
     if cutoff.tzinfo is None:
         cutoff = cutoff.tz_localize("UTC")
+    end = pd.Timestamp(holdout_end) if holdout_end is not None else None
+    if end is not None and end.tzinfo is None:
+        end = end.tz_localize("UTC")
     train = frame[frame["arrived_at"] < cutoff].copy()
-    test = frame[frame["arrived_at"] >= cutoff].copy()
+    test_mask = frame["arrived_at"] >= cutoff
+    if end is not None:
+        test_mask &= frame["arrived_at"] < end
+    test = frame[test_mask].copy()
     if train.empty or test.empty:
         raise ValueError(
-            "time split produced an empty train or test set; choose a different --holdout-start"
+            "time split produced an empty train or test set; choose a different "
+            "--holdout-start/--holdout-end"
         )
     if set(train["flight_id"]) & set(test["flight_id"]):
         raise ValueError("a flight appears in both train and test")
@@ -125,14 +139,15 @@ def _prepare_categories(
     for column in CATEGORICAL_FEATURES:
         if column not in train_features:
             continue
-        categories = sorted(
-            set(train_features[column].astype(str)) | set(test_features[column].astype(str))
-        )
+        categories = sorted(set(train_features[column].astype(str)) | {"unknown"})
         train_features[column] = pd.Categorical(
             train_features[column].astype(str), categories=categories
         )
+        # Never derive category values from the test split. Unseen test values become "unknown".
+        test_values = test_features[column].astype(str)
         test_features[column] = pd.Categorical(
-            test_features[column].astype(str), categories=categories
+            test_values.where(test_values.isin(categories), "unknown"),
+            categories=categories,
         )
     return train_features, test_features
 
@@ -153,19 +168,21 @@ def evaluate_predictions(
 
     b0_errors: list[float] = []
     b1_errors: list[float] = []
+    model_on_b1_errors: list[float] = []
     model_by_band: dict[str, list[float]] = defaultdict(list)
     b1_by_band: dict[str, list[float]] = defaultdict(list)
-    table = b1_table(_eta_rows(train))
+    baseline: B1Baseline = b1_baseline(_eta_rows(train))
     test_rows = _eta_rows(test)
     for row, actual_value, predicted in zip(test_rows, actual, p50, strict=True):
         absolute = abs(predicted - actual_value)
         model_by_band[row.band].append(absolute)
         if row.b0 is not None:
             b0_errors.append(abs(row.b0 - actual_value))
-        b1 = table.get((row.airport_icao, row.band))
+        b1 = baseline.predict(row)
         if b1 is not None:
             error = abs(b1 - actual_value)
             b1_errors.append(error)
+            model_on_b1_errors.append(absolute)
             b1_by_band[row.band].append(error)
 
     model_abs = np.abs(p50 - actual)
@@ -183,6 +200,9 @@ def evaluate_predictions(
         "n_flights_train": int(train["flight_id"].nunique()),
         "n_flights_test": int(test["flight_id"].nunique()),
         "model_mae_min": float(model_abs.mean() / 60),
+        "model_mae_min_b1_rows": float(np.mean(model_on_b1_errors) / 60)
+        if model_on_b1_errors
+        else None,
         "coverage_p10_p90": float(coverage),
         "b0_n": len(b0_errors),
         "b0_mae_min": None if not b0_errors else float(np.mean(b0_errors) / 60),
@@ -205,16 +225,24 @@ def train_and_evaluate(
     frame: pd.DataFrame,
     *,
     holdout_start: datetime,
+    holdout_end: datetime | None = None,
     output_dir: Path,
     min_train_rows: int = 100,
     min_test_rows: int = 50,
 ) -> dict[str, object]:
     """Fit p10/p50/p90, evaluate and write artifacts; returns the metrics JSON object."""
-    train, test = split_by_flight(frame, holdout_start)
+    train, test = split_by_flight(frame, holdout_start, holdout_end)
     if len(train) < min_train_rows:
         raise ValueError(f"train set has {len(train)} rows; need at least {min_train_rows}")
     if len(test) < min_test_rows:
         raise ValueError(f"test set has {len(test)} rows; need at least {min_test_rows}")
+    if holdout_end is not None:
+        end = pd.Timestamp(holdout_end)
+        if end.tzinfo is None:
+            end = end.tz_localize("UTC")
+        rows_after_holdout = int((frame["arrived_at"] >= end).sum())
+    else:
+        rows_after_holdout = 0
 
     import lightgbm as lgb
 
@@ -231,6 +259,7 @@ def train_and_evaluate(
         "num_leaves": 31,
         "min_child_samples": 20,
         "subsample": 0.8,
+        "subsample_freq": 1,
         "colsample_bytree": 0.8,
         "random_state": 42,
         "verbosity": -1,
@@ -246,7 +275,9 @@ def train_and_evaluate(
     p90 = np.maximum(predictions[0.9], p50)
     metrics = evaluate_predictions(train=train, test=test, p10=p10, p50=p50, p90=p90)
     metrics["beats_b1"] = should_promote(
-        challenger_mae=float(metrics["model_mae_min"]),
+        challenger_mae=float(metrics["model_mae_min_b1_rows"])
+        if isinstance(metrics["model_mae_min_b1_rows"], float)
+        else float("inf"),
         champion_mae=None,
         b1_mae=metrics["b1_mae_min"] if isinstance(metrics["b1_mae_min"], float) else None,
     )
@@ -254,9 +285,11 @@ def train_and_evaluate(
         {
             "train_rows": len(train),
             "test_rows": len(test),
+            "rows_after_holdout": rows_after_holdout,
             "data_start": str(frame["snapshot_time"].min()),
             "data_end": str(frame["arrived_at"].max()),
             "holdout_start": holdout_start.isoformat(),
+            "holdout_end": None if holdout_end is None else holdout_end.isoformat(),
             "features": [column for column in FEATURES if column in x_train],
             "model_version": f"eta@local-{datetime.now(UTC):%Y%m%dT%H%M%SZ}",
         }
@@ -278,19 +311,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--holdout-start", help="ISO timestamp; default: last full UTC week")
+    parser.add_argument("--holdout-end", help="ISO timestamp; default: last full UTC week end")
     parser.add_argument("--output-dir", type=Path, default=Path("ml/eta/artifacts"))
     parser.add_argument("--min-train-rows", type=int, default=100)
     parser.add_argument("--min-test-rows", type=int, default=50)
     args = parser.parse_args()
 
-    holdout = (
-        datetime.fromisoformat(args.holdout_start.replace("Z", "+00:00")).astimezone(UTC)
-        if args.holdout_start
-        else last_full_week(datetime.now(UTC))[0]
-    )
+    if args.holdout_start:
+        holdout_start = datetime.fromisoformat(
+            args.holdout_start.replace("Z", "+00:00")
+        ).astimezone(UTC)
+        holdout_end = (
+            datetime.fromisoformat(args.holdout_end.replace("Z", "+00:00")).astimezone(UTC)
+            if args.holdout_end
+            else None
+        )
+    else:
+        holdout_start, holdout_end = last_full_week(datetime.now(UTC))
+        if args.holdout_end:
+            holdout_end = datetime.fromisoformat(
+                args.holdout_end.replace("Z", "+00:00")
+            ).astimezone(UTC)
     metrics = train_and_evaluate(
         prepare_frame(pd.read_csv(args.csv)),
-        holdout_start=holdout,
+        holdout_start=holdout_start,
+        holdout_end=holdout_end,
         output_dir=args.output_dir,
         min_train_rows=args.min_train_rows,
         min_test_rows=args.min_test_rows,

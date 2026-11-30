@@ -1,3 +1,8 @@
+-- WARNING: this is the older 28-day, one-statement extractor. Do NOT run it as-is on the
+-- production primary: it has no constant raw.state_vectors bound and caused a PostgreSQL OOM
+-- crash recovery on 2026-11-30. Use extract_range.sh / extract_day.sql for a bounded per-day
+-- extraction.
+--
 -- Safe M4.7 ETA feature extractor: kinematics, weather and aircraft type only.
 --
 -- It deliberately omits the expensive `aircraft_50km` and `arrivals_30m` correlated counts that

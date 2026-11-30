@@ -40,12 +40,17 @@ def angle_difference_deg(a: float, b: float) -> float:
 
 
 def distance_band(distance: float) -> str:
-    """The three bands in docs/06: 0–50, 50–150 and 150–400 km."""
+    """The three reporting bands in docs/06: 0–50, 50–150 and 150–400 km."""
     if distance < 50:
         return "0-50"
     if distance < 150:
         return "50-150"
     return "150-400"
+
+
+def b1_band(distance: float) -> int:
+    """The 25 km B1 lookup bucket; the coarse band is reporting only."""
+    return max(0, int(distance // 25))
 
 
 def is_inbound_candidate(
