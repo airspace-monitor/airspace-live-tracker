@@ -15,8 +15,15 @@ dependencies = [
 airspace-common = { workspace = true }
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
 
-[tool.hatch.build.targets.wheel]
-packages = ["ml"]
+# The project root is `ml/`, but the import package is also `ml`. Map the root to the
+# `ml` package and the two subdirectories to its subpackages.
+[tool.setuptools]
+packages = ["ml", "ml.eta", "ml.destination"]
+
+[tool.setuptools.package-dir]
+"ml" = "."
+"ml.eta" = "eta"
+"ml.destination" = "destination"

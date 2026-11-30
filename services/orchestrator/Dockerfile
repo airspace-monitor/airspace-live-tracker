@@ -19,7 +19,7 @@ RUN uv sync --frozen --no-dev --no-editable --package airspace-orchestrator
 FROM python:3.12-slim-bookworm
 # The backup job needs pg_dump matching the server (16, from the PGDG repository) and rclone.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl rclone \
+ && apt-get install -y --no-install-recommends ca-certificates curl rclone libgomp1 \
  && install -d /usr/share/postgresql-common/pgdg \
  && curl -fsSL --retry 5 --retry-all-errors \
       -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
