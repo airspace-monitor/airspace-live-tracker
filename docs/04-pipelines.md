@@ -245,6 +245,14 @@ Keeps the target airports' weather current for go-around heights (QNH), the sess
 - Upsert on `(station, observed_at)`: a replayed window writes nothing, and a corrected report (different raw text for the same station and time) replaces the stored one. `rows_out` counts new or changed reports.
 - The base URL comes from `METAR_URL`; CI points it at a local fixture (`infra/test-db.sh`).
 
+### `metar_backfill`
+
+Manual only, for the period before `metar_fetch` started (aviationweather.gov keeps 15 days).
+
+- Downloads the Iowa Environmental Mesonet ASOS archive (`METAR_BACKFILL_URL`) for the target airports, one CSV request per calendar month of the window, routine and special reports. The window is at most 400 days.
+- Every field comes from the raw report, because IEM's columns are rounded US units: wind (KT or MPS), visibility as in `metar_fetch` (statute miles as the fallback), the lowest BKN/OVC/VV base, temperature and dew point, QNH (`Q` hPa, or `A` inHg × 33.8639). Remarks after `RMK` are ignored. The flight category uses the usual thresholds: LIFR below 500 ft or 1 SM, IFR below 1,000 ft or 3 SM, MVFR up to 3,000 ft or 5 SM.
+- Raw text is stored with its `METAR`/`SPECI` prefix, like `metar_fetch`'s. Inserts use `ON CONFLICT DO NOTHING`, so a report `metar_fetch` stored is kept and a rerun writes nothing; `rows_out` counts new reports.
+
 ### `carbon_readings_record`
 
 Stores the simulated grid's carbon intensity for the carbon-aware behaviour ([ADR-0006](adr/0006-carbon-aware-operations.md)).

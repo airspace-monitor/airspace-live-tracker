@@ -20,6 +20,7 @@ from orchestrator.events_rebuild import events_rebuild
 from orchestrator.gaps import collector_gap_check, collector_gap_check_schedule
 from orchestrator.labels import flight_labels_merge, flight_labels_merge_schedule
 from orchestrator.metar import metar_fetch, metar_fetch_schedule
+from orchestrator.metar_backfill import metar_backfill
 from orchestrator.rebuild import flights_rebuild
 from orchestrator.ref_refresh import ref_refresh, ref_refresh_schedule
 from orchestrator.routes import routes_refresh
@@ -38,6 +39,7 @@ defs = Definitions(
         flight_labels_merge,
         flights_rebuild,
         flights_sessionizer,
+        metar_backfill,
         metar_fetch,
         ref_refresh,
         routes_refresh,

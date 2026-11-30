@@ -747,6 +747,51 @@ END $$;
 SQL
 echo "job emissions test passed"
 
+# metar_backfill (M3.6) for 2026-10-01 against a stand-in for the IEM archive (a static CSV served
+# by the metar_fetch test's server; the query is ignored). Target stations inside the window are
+# stored with METAR prefixes and SI fields; LOWW 00:50 was already stored live and is kept; EDDM
+# (not a target), a missing report and the next day are dropped; a rerun writes nothing.
+dc exec -T dagster-code sh -c 'cat > /tmp/metar/iem.csv' <<'CSV'
+station,valid,metar
+LOWW,2026-10-01 00:20,LOWW 010020Z 15009KT CAVOK 15/07 Q1026 NOSIG
+LOWW,2026-10-01 00:50,LOWW 010050Z 15009KT CAVOK 15/07 Q1026 NOSIG
+LHBP,2026-10-01 05:00,LHBP 010500Z VRB02KT 0300 FG VV001 M01/M01 Q1030=
+EDDM,2026-10-01 05:20,EDDM 010520Z 10007KT 9999 BKN030 02/M04 Q1018
+LZIB,2026-10-01 06:00,null
+LZIB,2026-10-02 00:00,LZIB 020000Z 02005KT CAVOK 12/07 Q1027 NOSIG
+CSV
+dc exec -T db psql -U postgres -d airspace -q -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO core.metar (station, observed_at, raw_text) VALUES ('LOWW', '2026-10-01 00:50Z', 'METAR LOWW 010050Z LIVE');
+SQL
+# Make sure the stand-in server is still up (a second one just fails to bind).
+dc exec -d dagster-code python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/metar
+backfill_window='{"ops": {"metar_backfill_op": {"config": {"window_start": "2026-10-01T00:00:00+00:00", "window_end": "2026-10-02T00:00:00+00:00"}}}}'
+echo "$backfill_window" | dc exec -T dagster-code sh -c 'cat > /tmp/backfill_window.yaml'
+for _ in 1 2; do
+  dc exec -T -e METAR_BACKFILL_URL=http://127.0.0.1:8765/iem.csv dagster-code \
+    dagster job execute -m orchestrator.definitions -j metar_backfill -c /tmp/backfill_window.yaml >/dev/null
+done
+dc exec -T db psql -U postgres -d airspace -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT array_agg((station, observed_at, raw_text, wind_dir_deg, wind_speed_ms, visibility_m, ceiling_m,
+                        temp_c, qnh_hpa, flight_category)::text ORDER BY observed_at)
+      FROM core.metar WHERE observed_at >= '2026-10-01' AND observed_at < '2026-10-03') IS DISTINCT FROM ARRAY[
+       '(LOWW,"2026-10-01 00:20:00+00","METAR LOWW 010020Z 15009KT CAVOK 15/07 Q1026 NOSIG",150,4.63,10000,,15,1026,VFR)',
+       '(LOWW,"2026-10-01 00:50:00+00","METAR LOWW 010050Z LIVE",,,,,,,)',
+       '(LHBP,"2026-10-01 05:00:00+00","METAR LHBP 010500Z VRB02KT 0300 FG VV001 M01/M01 Q1030",,1.03,300,30,-1,1030,LIFR)'] THEN
+    RAISE EXCEPTION 'unexpected backfilled METARs: %', (SELECT array_agg((station, observed_at, raw_text)::text
+      ORDER BY observed_at) FROM core.metar WHERE observed_at >= '2026-10-01' AND observed_at < '2026-10-03');
+  END IF;
+  IF (SELECT array_agg(rows_out ORDER BY run_id) FROM ops.job_runs WHERE job = 'metar_backfill' AND status = 'ok')
+     IS DISTINCT FROM ARRAY[2, 0] THEN
+    RAISE EXCEPTION 'expected metar_backfill runs writing 2, then 0 reports: %',
+      (SELECT array_agg((status, rows_out, error)::text ORDER BY run_id) FROM ops.job_runs WHERE job = 'metar_backfill');
+  END IF;
+END $$;
+SQL
+echo "metar_backfill test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.

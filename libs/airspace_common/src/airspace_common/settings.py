@@ -101,6 +101,8 @@ class JobsSettings(BaseSettings):
     carbon_signal_url: str = "http://carbon-signal:8002"
     # METAR source for `metar_fetch` (docs/02-data-sources.md#weather-metar).
     metar_url: str = "https://aviationweather.gov/api/data/metar"
+    # Historical METARs for `metar_backfill` (Iowa Environmental Mesonet ASOS archive).
+    metar_backfill_url: str = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
     # `ref_refresh` reads its files from this directory instead of the internet (CI).
     ref_source_dir: str | None = None
     # CPU power per core for CodeCarbon's estimate (MK.5): an Ampere Altra Q80-30 is 250 W TDP
