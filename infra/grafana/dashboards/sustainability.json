@@ -242,6 +242,398 @@
         }
       },
       "description": "Every 5-minute reading the system stored (carbon_readings_record). Bands: green < 200, yellow, red > 350. Purple points were a demo override."
+    },
+    {
+      "id": 4,
+      "title": "Mode now",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT mode, max_replicas AS \"public-api max replicas\", reason FROM ops.carbon_mode ORDER BY since DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "normal": {
+                  "text": "normal",
+                  "color": "green",
+                  "index": 0
+                },
+                "eco": {
+                  "text": "eco",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "fields": "/^mode$/",
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value",
+        "colorMode": "background"
+      },
+      "description": "The carbon-controller's mode: eco after the signal has been dirty (> 350) for 10 min. In eco the public-api HPA is capped at 1 replica and dq_checks runs every 3 h."
+    },
+    {
+      "id": 5,
+      "title": "gCO₂e, last 24 h (estimate)",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT (SELECT coalesce(sum(gco2e), 0) FROM ops.job_runs WHERE started_at > now() - interval '24 hours') AS \"jobs\", (SELECT coalesce(sum(gco2e), 0) FROM ops.service_energy WHERE ts > now() - interval '24 hours') AS \"services\", (SELECT coalesce(sum(energy_kwh * (nominal_intensity_g_kwh - intensity_g_kwh)), 0) FROM ops.job_runs WHERE nominal_at IS NOT NULL AND started_at > now() - interval '24 hours') AS \"avoided by deferring\""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "colorMode": "none"
+      },
+      "description": "Estimated emissions: CodeCarbon energy (jobs) and pod CPU × 3.125 W per core (services), × the simulated intensity. Avoided = energy × (intensity at the nominal tick − intensity at run time) of deferred runs. Estimates: the A1 VM has no power counters, so compare runs and modes, not absolute values."
+    },
+    {
+      "id": 6,
+      "title": "Mode and replica cap",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT since AS time, mode, max_replicas::text AS \"max replicas\" FROM ops.carbon_mode ORDER BY since"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "normal": {
+                  "text": "normal",
+                  "color": "green",
+                  "index": 0
+                },
+                "eco": {
+                  "text": "eco",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left"
+      },
+      "description": "Each mode change of the carbon-controller and the public-api replica cap applied with it (slo_guardrail lifts the cap in eco if the live map gets slow)."
+    },
+    {
+      "id": 7,
+      "title": "Deferred runs",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT job, nominal_at AS \"nominal tick\", started_at AS \"ran at\", round((extract(epoch FROM started_at - nominal_at) / 3600)::numeric, 1) AS \"delay h\", nominal_intensity_g_kwh AS \"g/kWh at tick\", intensity_g_kwh AS \"g/kWh at run\", energy_kwh AS \"kWh\", gco2e AS \"gCO2e\", energy_kwh * (nominal_intensity_g_kwh - intensity_g_kwh) AS \"gCO2e avoided\" FROM ops.job_runs WHERE nominal_at IS NOT NULL AND $__timeFilter(started_at) ORDER BY started_at DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 4
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Runs of backup, baseline_recompute and routes_refresh that the carbon sensor launched after their nominal tick (backup writes no job_runs row). The window comes from the nominal tick, so a deferred run writes what an on-time run would have."
+    },
+    {
+      "id": 8,
+      "title": "gCO₂e per job per day",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT to_char(date_trunc('day', started_at), 'MM-DD') AS day, job, sum(gco2e) AS gco2e FROM ops.job_runs WHERE gco2e IS NOT NULL AND $__timeFilter(started_at) GROUP BY 1, 2 ORDER BY 1, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "stacking": "normal",
+        "xField": "day",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Sum of the estimated gCO₂e of each job's runs per UTC day."
+    },
+    {
+      "id": 9,
+      "title": "gCO₂e per service per hour",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('1 hour', ts) AS time, service AS metric, sum(gco2e) AS value FROM ops.service_energy WHERE gco2e IS NOT NULL AND $__timeFilter(ts) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3,
+          "custom": {
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 40,
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Estimated from each service's pod CPU (metrics-server) × 3.125 W per core every 5 min, × the intensity then."
+    },
+    {
+      "id": 10,
+      "title": "SLO compliance by mode",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT p.slo, coalesce(m.mode, 'normal') AS mode, count(*) AS probes, round(100 * avg(p.ok::int), 2) AS \"ok %\" FROM ops.slo_probes p LEFT JOIN LATERAL (  SELECT mode FROM ops.carbon_mode c WHERE c.since <= p.ts ORDER BY c.since DESC LIMIT 1) m ON true WHERE $__timeFilter(p.ts) GROUP BY 1, 2 ORDER BY 1, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Share of the controller's 30 s probes that met each SLO, split by the mode at the time. Targets: ingest ≥ 99.5 %, fresh ≥ 99 %; live_fast is judged as p95 ≤ 500 ms per 15 min (next panel). The carbon feature succeeds only if eco is as good as normal."
+    },
+    {
+      "id": 11,
+      "title": "Live map latency, p95 per 15 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('15 minutes', ts) AS time, percentile_cont(0.95) WITHIN GROUP (ORDER BY value) AS \"p95 ms\" FROM ops.slo_probes WHERE slo = 'live_fast' AND value IS NOT NULL AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 500
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "GET /api/v1/live/snapshot from inside the cluster. The SLO is p95 ≤ 500 ms per 15 min; above it in eco, the controller lifts the replica cap."
     }
   ]
 }
