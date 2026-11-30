@@ -340,8 +340,8 @@ pnpm build
 
 ## Demo
 
-The detailed recording script is in [`docs/demo-script.md`](docs/demo-script.md). It is a 3–4 minute
-walkthrough with exact timings, browser actions and narration.
+The recording guidelines and checklist are in [`docs/demo-script.md`](docs/demo-script.md): setup,
+scene order, what to show, what to avoid, and post-production checks.
 
 The short version:
 
