@@ -6,8 +6,9 @@ also inserts a `dq_fail` event; its key holds `checked_at`, so a rerun never dup
 `flight_lists_loaded` runs only in the window that contains 19:00 UTC.
 
 In eco mode (`ops.carbon_mode`, MK.6) the schedule runs every 3 h instead, at 01:20, 04:20, …,
-19:20, 22:20 UTC, over the 3 h ending at the tick, so no hour goes unchecked and the 19:20 run
-still sees 19:00. If the mode cannot be read the schedule runs hourly.
+19:20, 22:20 UTC, over the 3 h ending at the tick, so the 19:20 run still sees 19:00. Back in
+normal mode, a run starts where the last successful one ended (at most 3 h back), so no hour goes
+unchecked. If the mode cannot be read the schedule runs hourly.
 """
 
 import math
@@ -310,17 +311,24 @@ def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
     return tick - WINDOW, tick
 
 
-def scheduled_window(tick: datetime, mode: str) -> tuple[datetime, datetime] | None:
-    """The window a tick checks, or None when eco mode skips it."""
-    if mode != "eco":
-        return window_for_tick(tick)
-    if tick.hour % ECO_EVERY_H != 1:
-        return None
-    return tick - ECO_EVERY_H * WINDOW, tick
+def scheduled_window(
+    tick: datetime, mode: str, last_end: datetime | None = None
+) -> tuple[datetime, datetime] | None:
+    """The window a tick checks, or None when eco mode skips it. A normal tick starts where the
+    last successful run ended (at most 3 h back), so leaving eco mode skips no hour."""
+    if mode == "eco":
+        if tick.hour % ECO_EVERY_H != 1:
+            return None
+        return tick - ECO_EVERY_H * WINDOW, tick
+    start = tick - WINDOW
+    if last_end is not None and tick - ECO_EVERY_H * WINDOW <= last_end < start:
+        start = last_end
+    return start, tick
 
 
-def current_mode(settings: JobsSettings) -> str:
-    """The carbon-controller's mode; 'normal' when it cannot be read (fail safe: run hourly)."""
+def schedule_state(settings: JobsSettings, tick: datetime) -> tuple[str, datetime | None]:
+    """The carbon-controller's mode and the end of the last successful run before `tick`.
+    ('normal', None) when they cannot be read (fail safe: run hourly)."""
     try:
         with psycopg.connect(
             host=settings.jobs_db_host,
@@ -329,12 +337,17 @@ def current_mode(settings: JobsSettings) -> str:
             password=settings.jobs_password.get_secret_value(),
             connect_timeout=5,
         ) as conn:
-            row = conn.execute(
+            mode = conn.execute(
                 "SELECT mode FROM ops.carbon_mode ORDER BY since DESC LIMIT 1"
             ).fetchone()
-        return str(row[0]) if row else "normal"
+            last = conn.execute(
+                "SELECT max(window_end) FROM ops.job_runs"
+                " WHERE job = 'dq_checks' AND status = 'ok' AND window_end < %s",
+                (tick,),
+            ).fetchone()
+        return (str(mode[0]) if mode else "normal"), (last[0] if last else None)
     except Exception:
-        return "normal"
+        return "normal", None
 
 
 @schedule(
@@ -345,7 +358,7 @@ def current_mode(settings: JobsSettings) -> str:
 )
 def dq_checks_schedule(context: ScheduleEvaluationContext) -> RunRequest | SkipReason:
     tick = (context.scheduled_execution_time or datetime.now(UTC)).astimezone(UTC)
-    span = scheduled_window(tick, current_mode(JobsSettings()))
+    span = scheduled_window(tick, *schedule_state(JobsSettings(), tick))
     if span is None:
         return SkipReason("eco mode: data-quality checks run every 3 h")
     start, end = span

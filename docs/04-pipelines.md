@@ -310,7 +310,7 @@ Grafana shows them as a traffic-light table. Every `fail` also inserts a `dq_fai
 - Slots and snapshots are the window's successful `states_global` batches by `requested_at`. `snapshot_gap` counts from the last snapshot before the window (or the window start) up to the window end, so a collector that stops mid-hour fails.
 - A check without data passes with no value (for example `credits_remaining` when no reset is seen in the last 48 h), except `aircraft_count_range`, which fails without a snapshot.
 - `flight_lists_loaded` runs in the hourly window that contains 19:00 UTC.
-- **Eco mode** (`ops.carbon_mode`, MK.6): the schedule runs every 3 h, at 01:20, 04:20, …, 22:20 UTC, over the 3 h ending at the tick, so every hour is still checked and the 19:20 run still holds 19:00. Rates (`slot_coverage`, credits) are per window length. If the mode cannot be read, it runs hourly.
+- **Eco mode** (`ops.carbon_mode`, MK.6): the schedule runs every 3 h, at 01:20, 04:20, …, 22:20 UTC, over the 3 h ending at the tick, so the 19:20 run still holds 19:00. Back in normal mode a run starts where the last successful one ended (at most 3 h back), so leaving eco skips no hour. Rates (`slot_coverage`, credits) are per window length. If the mode cannot be read, it runs hourly.
 
 The **weekly collection target** ([00](00-overview.md#success-criteria)) is computed the same way as `slot_coverage`, over 7 days.
 
