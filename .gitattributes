@@ -4,3 +4,4 @@
 *.sh text eol=lf
 *.sql text eol=lf
 *.yml text eol=lf
+db/seeds/fixture/fixture.sql text eol=lf -diff linguist-generated

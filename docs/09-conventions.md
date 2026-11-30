@@ -45,7 +45,7 @@ airspace-live-tracker/
 | DB access | **psycopg 3** with `psycopg_pool`; argon2id via `argon2-cffi` |
 | DB migrations | **dbmate**, plain SQL, forward-only. Every migration runs in CI against the pinned Timescale image |
 | Containers | One Dockerfile per service, multi-stage, non-root user, built for `linux/amd64` and `linux/arm64`; images `ghcr.io/<org>/airspace-<service>` |
-| Local dev | `docker compose -f infra/compose.yml -f infra/compose.dev.yml up` starts the full stack with the fixture database |
+| Local dev | `infra/dev.sh` (needs Docker): generates local passwords into `infra/.env.dev`, starts the database, migrates, loads the synthetic fixture database (`db/seeds/fixture`, [D21](11-tasks.md#decided-while-building)) when the database is empty, and starts ingest-api, public-api, stream-worker, carbon-signal and Grafana. `infra/dev.sh stop` keeps the data, `infra/dev.sh wipe` deletes it. The fixture is regenerated with `uv run python db/seeds/fixture/generate.py`; a test fails when the committed SQL is out of date |
 | Production | Kubernetes manifests in `infra/` (Kustomize, rendered with `kubectl kustomize infra`), applied to single-node k3s ([ADR-0005](adr/0005-single-node-k3s.md)). A change to a service updates `compose.yml` and its manifest in the same PR |
 
 ## Git workflow

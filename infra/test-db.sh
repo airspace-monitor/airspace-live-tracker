@@ -792,6 +792,35 @@ END $$;
 SQL
 echo "metar_backfill test passed"
 
+# Fixture database (M1.17, D21): load db/seeds/fixture into a fresh, migrated database the way
+# infra/dev.sh does, then check what the local stack would show.
+dc exec -T db psql -U postgres -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE fixture_check OWNER airspace_owner"
+dc exec -T db psql -U postgres -d fixture_check -q -v ON_ERROR_STOP=1 \
+  -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "CREATE EXTENSION IF NOT EXISTS postgis"
+dc run --rm -e DATABASE_URL="postgres://airspace_owner:test@db:5432/fixture_check?sslmode=disable" migrate >/dev/null
+dc exec -T db psql -U postgres -d fixture_check -q -v ON_ERROR_STOP=1 -f - < ../db/seeds/fixture/fixture.sql
+dc exec -T db psql -U postgres -d fixture_check -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT (count(*), count(DISTINCT snapshot_time))::text FROM raw.state_vectors) <> '(8881,80)' THEN
+    RAISE EXCEPTION 'unexpected fixture state vectors';
+  END IF;
+  IF (SELECT max(snapshot_time) FROM ops.ingest_batches) < now() - interval '5 minutes' THEN
+    RAISE EXCEPTION 'the fixture should end at load time';
+  END IF;
+  IF (SELECT count(*) FROM core.flights WHERE arr_source = 'observed') < 20
+     OR (SELECT string_agg(kind, ',' ORDER BY kind) FROM core.events) <> 'go_around,squawk_7700'
+     OR (SELECT count(*) FROM core.metar) <> 15 OR (SELECT count(*) FROM agg.traffic_h3_15m) = 0 THEN
+    RAISE EXCEPTION 'fixture flights, events, METARs or aggregate missing';
+  END IF;
+END $$;
+-- What public-api reads, as its role.
+SET ROLE app_reader;
+SELECT count(*) FROM raw.state_vectors WHERE snapshot_time = (SELECT max(snapshot_time) FROM ops.v_ingest_batches);
+RESET ROLE;
+SQL
+echo "fixture database test passed"
+
 # Backup and restore drill (after the aggregates test, so agg.traffic_h3_15m has data): dump without
 # raw chunk data or continuous-aggregate data (D13), restore into a new database, compare, then
 # check that the aggregate is rebuilt once raw data is back.

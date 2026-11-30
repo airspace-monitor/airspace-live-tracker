@@ -40,7 +40,7 @@ Built in this order, only when the roadmap promotes them ([10](10-roadmap.md)):
 - **ETA:** p50 MAE beats the historical-median baseline B1 on a time-based hold-out week ([06](06-ml.md#2--arrival-time-eta)).
 - **Destination:** the route lookup reports top-1 / top-3 accuracy against the nearest-airport-ahead baseline.
 - **Chat:** at least 80% execution accuracy on the 30+ question golden set, in CI.
-- **Reproducible:** `docker compose -f infra/compose.yml -f infra/compose.dev.yml up` starts the backend with a seeded database on any machine; CI deploys the same stack to a throwaway k3s on every PR, and each merge to `main` deploys it to k3s on the VM.
+- **Reproducible:** `infra/dev.sh` starts the backend with a synthetic fixture database on any machine with Docker; CI deploys the same stack to a throwaway k3s on every PR, and each merge to `main` deploys it to k3s on the VM.
 - **Carbon-aware:** flipping the simulated carbon signal changes the system's behaviour automatically, visible on a Grafana dashboard with gCO₂e per job, while ingest and the live map keep their SLOs.
 - **Presentable:** the README has an architecture diagram, a demo video and links to the live app and the public Grafana dashboards.
 
