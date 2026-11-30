@@ -73,3 +73,28 @@ def test_service_cpu_sums_containers_per_app() -> None:
 
 def test_energy_of_one_core_for_an_hour() -> None:
     assert energy_kwh(1.0, 3.125, timedelta(hours=1)) == pytest.approx(0.003125)
+
+
+def test_request_deltas() -> None:
+    from carbon.controller import Count, request_deltas
+
+    start = "2026-11-30T10:00:00+00:00"
+    previous = {"api-a": Count(start, 100), "api-b": Count(start, 40), "ing-a": Count(start, 7)}
+    since = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    current = {
+        "api-a": ("public-api", Count(start, 160)),  # +60
+        "api-b": ("public-api", Count(start, 55)),  # +15
+        "api-c": ("public-api", Count("2026-11-30T12:02:00+00:00", 9)),  # started since: +9
+        "ing-a": (
+            "ingest-api",
+            Count("2026-11-30T09:00:00+00:00", 3),
+        ),  # restart: unknown
+    }
+    assert request_deltas(previous, current, since) == {"public-api": 84, "ingest-api": None}
+
+
+def test_the_first_reading_has_no_deltas() -> None:
+    from carbon.controller import Count, request_deltas
+
+    current = {"api-a": ("public-api", Count("2026-11-30T10:00:00+00:00", 100))}
+    assert request_deltas({}, current, None) == {"public-api": None}

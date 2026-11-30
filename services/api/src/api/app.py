@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from airspace_common.log import configure_logging
+from airspace_common.request_count import CountRequests, RequestCounter, serve_count
 from airspace_common.settings import ApiSettings
 from airspace_common.timefmt import iso_z
 from api.models import FIELDS, AircraftDetail, EventRow, Snapshot, StateRow
@@ -479,4 +480,8 @@ def create_app() -> FastAPI:
         rate_limit_window_seconds=settings.rate_limit_window_seconds,
     )
     app.router.lifespan_context = lifespan
+    # Served requests for the per-request gCO2e (MK.5); health checks are not counted.
+    counter = RequestCounter()
+    app.add_middleware(CountRequests, counter=counter, exclude={f"{API_PREFIX}/health"})
+    serve_count(counter)
     return app

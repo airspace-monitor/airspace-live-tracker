@@ -43,6 +43,9 @@ spec:
           ports:
             - name: http
               containerPort: 8001
+            # Running request total for the carbon-controller (MK.5); in no Service.
+            - name: count
+              containerPort: 9100
           env:
             - name: APP_READER_PASSWORD
               valueFrom:

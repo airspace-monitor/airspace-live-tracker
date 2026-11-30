@@ -634,6 +634,43 @@
       },
       "options": {},
       "description": "GET /api/v1/live/snapshot from inside the cluster. The SLO is p95 ≤ 500 ms per 15 min; above it in eco, the controller lifts the replica cap."
+    },
+    {
+      "id": 12,
+      "title": "gCO₂e per 1,000 requests",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airspace"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airspace"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('1 hour', ts) AS time, service AS metric, 1000 * sum(gco2e) / nullif(sum(requests), 0) AS value FROM ops.service_energy WHERE requests IS NOT NULL AND gco2e IS NOT NULL AND $__timeFilter(ts) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "The service's estimated gCO₂e (pod CPU × 3.125 W per core × intensity) divided by the requests it served, health checks excluded, per hour. A quiet hour costs more per request because the pods idle at a base load."
     }
   ]
 }
