@@ -153,6 +153,7 @@ CREATE TABLE ops.slo_probes (                   -- every 30 s
 CREATE TABLE ops.service_energy (               -- every 5 min: pod CPU × W per core
   ts timestamptz NOT NULL, service text NOT NULL, cpu_cores real NOT NULL,
   energy_kwh double precision NOT NULL, intensity_g_kwh real, gco2e double precision,
+  requests integer,                             -- served in the 5 min (public-api, ingest-api); NULL when unknown
   PRIMARY KEY (service, ts)
 );
 

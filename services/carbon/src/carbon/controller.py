@@ -31,6 +31,7 @@ from typing import Any
 import httpx
 import psycopg
 
+from airspace_common.request_count import COUNT_PORT
 from airspace_common.settings import ControllerSettings
 
 log = logging.getLogger("carbon.controller")
@@ -44,6 +45,7 @@ FAST_MAX_MS = 500.0
 GUARDRAIL_WINDOW = timedelta(minutes=15)
 ENERGY_EVERY = timedelta(minutes=5)
 HEARTBEAT = Path("/tmp/alive")
+COUNTING_SERVICES = {"public-api", "ingest-api"}  # serve requests and count them (MK.5)
 SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 
 
@@ -152,13 +154,43 @@ class Kube:
         r.raise_for_status()
         return dict(r.json())
 
-    def pod_apps(self) -> dict[str, str]:
+    def pods(self) -> list[dict[str, Any]]:
         r = self.client.get(f"/api/v1/namespaces/{self.ns}/pods")
         r.raise_for_status()
-        return {
-            p["metadata"]["name"]: p["metadata"].get("labels", {}).get("app", "")
-            for p in r.json()["items"]
-        }
+        return list(r.json()["items"])
+
+
+def pod_apps(pods: list[dict[str, Any]]) -> dict[str, str]:
+    return {p["metadata"]["name"]: p["metadata"].get("labels", {}).get("app", "") for p in pods}
+
+
+@dataclass(frozen=True)
+class Count:
+    started_at: str  # the pod process's start (resets the running total)
+    total: int
+
+
+def request_deltas(
+    previous: dict[str, Count], current: dict[str, tuple[str, Count]], since: datetime | None
+) -> dict[str, int | None]:
+    """Requests per service since the last reading, from each pod's running total (`current`:
+    pod -> (service, count)). A pod read before with the same start adds the difference; a pod
+    whose process started after the last reading adds its whole total; any other pod (first
+    reading after a controller restart) makes the service's figure unknown (None)."""
+    out: dict[str, int | None] = {}
+    for pod, (service, count) in current.items():
+        before = previous.get(pod)
+        if before is not None and before.started_at == count.started_at:
+            delta: int | None = max(count.total - before.total, 0)
+        elif since is not None and datetime.fromisoformat(count.started_at) >= since:
+            delta = count.total
+        else:
+            delta = None
+        if service not in out:
+            out[service] = delta
+        elif out[service] is not None:
+            out[service] = None if delta is None else out[service] + delta  # type: ignore[operator]
+    return out
 
 
 class Controller:
@@ -171,6 +203,8 @@ class Controller:
         self.max_replicas = settings.normal_max_replicas
         self.last_mode_check = datetime.min.replace(tzinfo=UTC)
         self.last_energy = datetime.min.replace(tzinfo=UTC)
+        self.counts: dict[str, Count] = {}
+        self.counts_at: datetime | None = None
 
     # -- database -------------------------------------------------------------------------------
     def db(self) -> psycopg.Connection:
@@ -283,7 +317,9 @@ class Controller:
     def record_energy(self, now: datetime) -> None:
         if self.kube is None:
             return
-        cores = service_cpu(self.kube.pod_metrics(), self.kube.pod_apps())
+        pods = self.kube.pods()
+        cores = service_cpu(self.kube.pod_metrics(), pod_apps(pods))
+        requests = self.read_requests(now, pods)
         row = (
             self.db()
             .execute(
@@ -299,10 +335,29 @@ class Controller:
                 kwh = energy_kwh(c, self.s.carbon_watts_per_core, ENERGY_EVERY)
                 cur.execute(
                     "INSERT INTO ops.service_energy"
-                    " (ts, service, cpu_cores, energy_kwh, intensity_g_kwh, gco2e)"
-                    " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                    (now, service, c, kwh, intensity, kwh * intensity if intensity else None),
-                )
+                    " (ts, service, cpu_cores, energy_kwh, intensity_g_kwh, gco2e, requests)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                    (now, service, c, kwh, intensity, kwh * intensity if intensity else None,
+                     requests.get(service)),
+                )  # fmt: skip
+
+    def read_requests(self, now: datetime, pods: list[dict[str, Any]]) -> dict[str, int | None]:
+        """Requests each counting service served since the last reading (MK.5)."""
+        current: dict[str, tuple[str, Count]] = {}
+        for p in pods:
+            app = p["metadata"].get("labels", {}).get("app")
+            ip = p.get("status", {}).get("podIP")
+            if app not in COUNTING_SERVICES or not ip:
+                continue
+            try:
+                body = self.http.get(f"http://{ip}:{COUNT_PORT}/requests").json()
+                current[p["metadata"]["name"]] = (app, Count(body["started_at"], body["requests"]))
+            except (httpx.HTTPError, KeyError, ValueError) as exc:
+                log.warning("request count of %s unavailable: %s", p["metadata"]["name"], exc)
+        deltas = request_deltas(self.counts, current, self.counts_at)
+        self.counts = {pod: count for pod, (_, count) in current.items()}
+        self.counts_at = now
+        return deltas
 
     def tick(self, now: datetime) -> None:
         for name, step in (

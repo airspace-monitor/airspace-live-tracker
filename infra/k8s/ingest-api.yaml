@@ -39,6 +39,9 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+            # Running request total for the carbon-controller (MK.5); in no Service.
+            - name: count
+              containerPort: 9100
           env:
             - name: INGEST_WRITER_PASSWORD
               valueFrom:

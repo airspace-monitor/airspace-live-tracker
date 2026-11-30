@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from airspace_common.log import configure_logging
+from airspace_common.request_count import CountRequests, RequestCounter, serve_count
 from airspace_common.settings import IngestSettings
 from ingest.normalize import Envelope, InvalidBatch, normalize
 from ingest.store import DuplicateBatch, PgStore, Store
@@ -146,4 +147,8 @@ def create_app() -> FastAPI:
 
     app = build_app(store)
     app.router.lifespan_context = lifespan
+    # Served requests for the per-request gCO2e (MK.5); health checks are not counted.
+    counter = RequestCounter()
+    app.add_middleware(CountRequests, counter=counter, exclude={"/healthz"})
+    serve_count(counter)
     return app
