@@ -115,3 +115,16 @@ def test_credit_rate_uses_the_window_length() -> None:
     one_h, _ = project_credits(history, START + timedelta(hours=2), START + timedelta(hours=3))
     three_h, _ = project_credits(history, START, START + timedelta(hours=3))
     assert one_h == pytest.approx(three_h, rel=0.02)  # same 160/h rate either way
+
+
+def test_leaving_eco_mode_checks_the_hours_since_the_last_run() -> None:
+    from orchestrator.dq import scheduled_window
+
+    tick = datetime(2026, 11, 30, 7, 20, tzinfo=UTC)
+    last_eco_end = datetime(2026, 11, 30, 4, 20, tzinfo=UTC)
+    assert scheduled_window(tick, "normal", last_eco_end) == (last_eco_end, tick)
+    # An ordinary hourly run, and a last run more than 3 h back, keep the 1 h window.
+    hour = tick - timedelta(hours=1)
+    assert scheduled_window(tick, "normal", hour) == (hour, tick)
+    assert scheduled_window(tick, "normal", tick - timedelta(hours=5)) == (hour, tick)
+    assert scheduled_window(tick, "normal", None) == (hour, tick)
