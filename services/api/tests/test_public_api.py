@@ -1,6 +1,7 @@
 import json
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -12,6 +13,9 @@ from api.models import (
     FIELDS,
     AircraftDestination,
     AircraftDetail,
+    AircraftEta,
+    ArrivalFlight,
+    Arrivals,
     DestinationCandidate,
     EventRow,
     Snapshot,
@@ -103,6 +107,23 @@ class FakeStore:
             ),
         )
         self.event_calls: list[tuple[int, tuple[datetime, int] | None]] = []
+        self.arrivals_row = Arrivals(
+            airport_icao="LOWW",
+            generated_at=T,
+            flights=(
+                ArrivalFlight(
+                    icao24="4b1805",
+                    callsign="AUA92",
+                    dep_icao="LGAV",
+                    eta_p50=T,
+                    eta_p10=T,
+                    eta_p90=T,
+                    distance_km=42.5,
+                    phase="descent",
+                ),
+            ),
+        )
+        self.arrivals_calls: list[str] = []
 
     def snapshot(self, at: datetime | None = None, bbox: Bbox | None = None) -> Snapshot | None:
         if self.fail:
@@ -127,6 +148,12 @@ class FakeStore:
             raise RuntimeError("database is down")
         self.last_icao24 = icao24
         return self.aircraft_row
+
+    def arrivals(self, airport_icao: str) -> Arrivals:
+        if self.fail:
+            raise RuntimeError("database is down")
+        self.arrivals_calls.append(airport_icao)
+        return self.arrivals_row
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]:
         if self.fail:
@@ -359,6 +386,42 @@ def test_aircraft_card_includes_the_latest_destination(
 def test_icao24_is_lowercased(client: TestClient, store: FakeStore) -> None:
     assert client.get("/api/v1/aircraft/4B1805").status_code == 200
     assert store.last_icao24 == "4b1805"
+
+
+def test_aircraft_card_includes_eta(client: TestClient, store: FakeStore) -> None:
+    assert store.aircraft_row is not None
+    store.aircraft_row = replace(
+        store.aircraft_row,
+        eta=AircraftEta(
+            airport_icao="LOWW",
+            p10=T - timedelta(minutes=8),
+            p50=T - timedelta(minutes=3),
+            p90=T,
+            model_version="eta@local-test",
+        ),
+    )
+
+    body = client.get("/api/v1/aircraft/4b1805").json()
+
+    assert body["eta"]["airport_icao"] == "LOWW"
+    assert body["eta"]["p50"] == "2026-11-03T13:23:58Z"
+    assert body["eta"]["model_version"] == "eta@local-test"
+
+
+def test_arrivals_returns_the_airport_board(client: TestClient, store: FakeStore) -> None:
+    body = client.get("/api/v1/arrivals", params={"airport": "LOWW"}).json()
+
+    assert store.arrivals_calls == ["LOWW"]
+    assert body["airport_icao"] == "LOWW"
+    assert body["flights"][0]["callsign"] == "AUA92"
+    assert body["flights"][0]["phase"] == "descent"
+
+
+def test_arrivals_rejects_an_unknown_airport(client: TestClient) -> None:
+    response = client.get("/api/v1/arrivals", params={"airport": "EGLL"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_airport"
 
 
 def test_unknown_aircraft_is_404(client: TestClient, store: FakeStore) -> None:

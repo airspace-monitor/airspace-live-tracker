@@ -82,6 +82,25 @@ export interface AircraftEta {
   model_version: string
 }
 
+export type ArrivalPhase = 'landed' | 'approach' | 'descent' | 'cruise'
+
+export interface ArrivalFlight {
+  icao24: string
+  callsign: string | null
+  dep_icao: string | null
+  eta_p50: string
+  eta_p10: string | null
+  eta_p90: string | null
+  distance_km: number
+  phase: ArrivalPhase
+}
+
+export interface Arrivals {
+  airport_icao: string
+  generated_at: string
+  flights: ArrivalFlight[]
+}
+
 /** `GET /aircraft/{icao24}` (docs/05-api-contract.md). destination/eta are null until M4. */
 export interface AircraftDetail {
   icao24: string

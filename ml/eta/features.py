@@ -40,12 +40,17 @@ def angle_difference_deg(a: float, b: float) -> float:
 
 
 def distance_band(distance: float) -> str:
-    """The three bands in docs/06: 0–50, 50–150 and 150–400 km."""
+    """The three reporting bands in docs/06: 0–50, 50–150 and 150–400 km."""
     if distance < 50:
         return "0-50"
     if distance < 150:
         return "50-150"
     return "150-400"
+
+
+def b1_band(distance: float) -> int:
+    """The 25 km B1 lookup bucket; the coarse band is reporting only."""
+    return max(0, int(distance // 25))
 
 
 def is_inbound_candidate(
@@ -75,10 +80,12 @@ def height_above_airport_m(
     *,
     baro_altitude_m: float | None,
     geo_altitude_m: float | None,
-    airport_elevation_m: float,
+    airport_elevation_m: float | None,
     qnh_hpa: float | None = None,
 ) -> float | None:
     """Height above the airport, using the QNH correction when both baro and QNH exist."""
+    if airport_elevation_m is None:
+        return None
     if baro_altitude_m is not None:
         corrected = (
             baro_altitude_m + 8.3 * (qnh_hpa - 1013.25) if qnh_hpa is not None else baro_altitude_m

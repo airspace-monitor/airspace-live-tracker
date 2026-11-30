@@ -5,12 +5,14 @@ description = "P3 stream-worker: squawk and go-around events from live snapshots
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "airspace-common",
+  "airspace-ml",
   "psycopg[binary]>=3.2",
   "structlog>=24.4",
 ]
 
 [tool.uv.sources]
 airspace-common = { workspace = true }
+airspace-ml = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

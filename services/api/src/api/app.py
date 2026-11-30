@@ -20,7 +20,7 @@ from airspace_common.log import configure_logging
 from airspace_common.request_count import CountRequests, RequestCounter, serve_count
 from airspace_common.settings import ApiSettings
 from airspace_common.timefmt import iso_z
-from api.models import FIELDS, AircraftDetail, EventRow, Snapshot, StateRow
+from api.models import FIELDS, AircraftDetail, Arrivals, EventRow, Snapshot, StateRow
 from api.notifier import EVENT_CHANNEL, SNAPSHOT_CHANNEL, Notifier, Notify, PgNotifier
 from api.store import Bbox, PgStore, Store
 
@@ -34,6 +34,7 @@ API_PREFIX = "/api/v1"
 DEFAULT_RATE_LIMIT_REQUESTS = 60
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 10.0
 DEFAULT_CORS_ORIGIN_REGEX = r"https://([a-z0-9-]+\.)?airspace-live-tracker\.pages\.dev"
+TARGET_AIRPORTS = {"LOWW", "LZIB", "LHBP"}
 
 log = structlog.get_logger()
 
@@ -273,6 +274,15 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
                 for candidate in detail.destination.candidates
             ],
         }
+    eta = None
+    if detail.eta is not None:
+        eta = {
+            "airport_icao": detail.eta.airport_icao,
+            "p10": iso_z(detail.eta.p10, "seconds"),
+            "p50": iso_z(detail.eta.p50, "seconds"),
+            "p90": iso_z(detail.eta.p90, "seconds"),
+            "model_version": detail.eta.model_version,
+        }
     return {
         "icao24": detail.state.icao24,
         "callsign": detail.state.callsign,
@@ -283,7 +293,27 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
         "last_state": _last_state(detail.state, detail.snapshot_time),
         "flight": flight,
         "destination": destination,
-        "eta": None,
+        "eta": eta,
+    }
+
+
+def arrivals_payload(arrivals: Arrivals) -> dict[str, Any]:
+    return {
+        "airport_icao": arrivals.airport_icao,
+        "generated_at": iso_z(arrivals.generated_at, "seconds"),
+        "flights": [
+            {
+                "icao24": flight.icao24,
+                "callsign": flight.callsign,
+                "dep_icao": flight.dep_icao,
+                "eta_p50": iso_z(flight.eta_p50, "seconds"),
+                "eta_p10": None if flight.eta_p10 is None else iso_z(flight.eta_p10, "seconds"),
+                "eta_p90": None if flight.eta_p90 is None else iso_z(flight.eta_p90, "seconds"),
+                "distance_km": flight.distance_km,
+                "phase": flight.phase,
+            }
+            for flight in arrivals.flights
+        ],
     }
 
 
@@ -437,6 +467,18 @@ def build_app(
             },
             headers={"Cache-Control": "no-store"},
         )
+
+    @router.get("/arrivals")
+    async def arrivals(airport: str = "LOWW") -> JSONResponse:
+        code = airport.strip().upper()
+        if code not in TARGET_AIRPORTS:
+            return _error(422, "invalid_airport", "airport must be one of LOWW, LZIB or LHBP")
+        try:
+            rows = await run_in_threadpool(store.arrivals, code)
+        except Exception:
+            log.exception("arrivals_query_failed", airport=code)
+            return _error(503, "database_unavailable", "the database is not reachable")
+        return JSONResponse(arrivals_payload(rows), headers={"Cache-Control": "no-store"})
 
     @router.get("/health")
     async def health() -> JSONResponse:

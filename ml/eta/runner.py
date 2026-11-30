@@ -1,4 +1,4 @@
-"""Evaluate the B0/B1 ETA baselines from the CSV produced by `ml/eta/dataset.sql`."""
+"""Evaluate the B0/B1 ETA baselines from the CSV produced by `ml/eta/dataset_features.sql`."""
 
 import argparse
 import csv
@@ -38,14 +38,20 @@ def main() -> None:
         "--holdout-start",
         help="ISO timestamp; default: the start of the last full UTC week",
     )
+    parser.add_argument(
+        "--holdout-end",
+        help="ISO timestamp; default: the end of the last full UTC week",
+    )
     args = parser.parse_args()
     rows = load_rows(args.csv)
-    start = (
-        parse_time(args.holdout_start)
-        if args.holdout_start
-        else last_full_week(datetime.now(UTC))[0]
-    )
-    print(json.dumps(evaluate(rows, start), indent=2, sort_keys=True))
+    if args.holdout_start:
+        start = parse_time(args.holdout_start)
+        end = parse_time(args.holdout_end) if args.holdout_end else None
+    else:
+        start, end = last_full_week(datetime.now(UTC))
+        if args.holdout_end:
+            end = parse_time(args.holdout_end)
+    print(json.dumps(evaluate(rows, start, end), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

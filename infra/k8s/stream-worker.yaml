@@ -29,6 +29,17 @@ spec:
                 secretKeyRef: { name: airspace-env, key: STREAM_WORKER_PASSWORD }
             - name: DATABASE_URL
               value: postgres://stream_worker:$(STREAM_WORKER_PASSWORD)@db:5432/airspace?sslmode=disable
+            - name: ETA_MODEL_DIR
+              value: /models/eta
+          volumeMounts:
+            - name: eta-model
+              mountPath: /models/eta
+              readOnly: true
           resources:
-            requests: { cpu: 100m, memory: 128Mi }
-            limits: { cpu: "1", memory: 512Mi }
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 768Mi }
+      volumes:
+        - name: eta-model
+          hostPath:
+            path: /srv/airspace/models/eta
+            type: DirectoryOrCreate
