@@ -41,6 +41,7 @@ testpaths = [
   "db/seeds",
   "libs/airspace_common/tests",
   "ml/destination/tests",
+  "ml/anomaly/tests",
   "ml/eta/tests",
   "services/api/tests",
   "services/carbon/tests",

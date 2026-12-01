@@ -21,9 +21,10 @@ build-backend = "setuptools.build_meta"
 # The project root is `ml/`, but the import package is also `ml`. Map the root to the
 # `ml` package and the two subdirectories to its subpackages.
 [tool.setuptools]
-packages = ["ml", "ml.eta", "ml.destination"]
+packages = ["ml", "ml.eta", "ml.destination", "ml.anomaly"]
 
 [tool.setuptools.package-dir]
 "ml" = "."
 "ml.eta" = "eta"
 "ml.destination" = "destination"
+"ml.anomaly" = "anomaly"
