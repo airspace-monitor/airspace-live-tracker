@@ -33,11 +33,13 @@ export function buildTrail(points: TrackPoint[]): TrailSegment[] {
  * The endpoint is a fixed distance behind the aircraft, not a percentage of the gap:
  * a percentage makes the line move at a fraction of the aircraft's speed.
  */
+export const LIVE_TRAIL_GAP_DEG = 0.002
+
 export function liveTailSegment(
   segments: TrailSegment[],
   current: [number, number],
   alt_m: number | null,
-  gap_deg = 0.01,
+  gap_deg = LIVE_TRAIL_GAP_DEG,
 ): TrailSegment | null {
   const last = segments[segments.length - 1]
   if (!last) return null
