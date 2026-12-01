@@ -1,0 +1,34 @@
+{
+  "annotations": { "list": [] },
+  "editable": false,
+  "graphTooltip": 0,
+  "panels": [
+    {
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "airspace" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "showHeader": true,
+        "sortBy": [{ "desc": true, "displayName": "trained_at" }]
+      },
+      "targets": [
+        {
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT model, version, trained_at, promoted, metrics->>'model_mae_min' AS model_mae_min, baseline_metrics->>'b1_mae_min' AS b1_mae_min, mlflow_run_id FROM ops.model_runs ORDER BY trained_at DESC LIMIT 50"
+        }
+      ],
+      "title": "Model runs",
+      "type": "table"
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["airspace", "models"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30d", "to": "now" },
+  "timezone": "utc",
+  "title": "Models",
+  "uid": "models",
+  "version": 1
+}

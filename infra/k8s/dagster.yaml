@@ -52,6 +52,7 @@ spec:
             - name: JOBS_PASSWORD
               valueFrom:
                 secretKeyRef: { name: airspace-env, key: JOBS_PASSWORD }
+            - { name: MLFLOW_TRACKING_URI, value: http://mlflow:5000 }
             - { name: BACKUP_BUCKET, value: airspace-backup }
             - { name: ARCHIVE_BUCKET, value: airspace-archive }
             # rclone remote `r2` (docs/01-architecture.md#backups).

@@ -19,6 +19,7 @@ resources:
   - k8s/carbon-signal.yaml
   - k8s/carbon-controller.yaml
   - k8s/dagster.yaml
+  - k8s/mlflow.yaml
   - k8s/grafana.yaml
 
 configMapGenerator:
@@ -39,6 +40,7 @@ configMapGenerator:
     files:
       - grafana/dashboards/ops.json
       - grafana/dashboards/sustainability.json
+      - grafana/dashboards/models.json
 
 # Our images are built and imported on the VM; deploy.sh overrides newTag with the image ID.
 images:
