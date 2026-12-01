@@ -121,6 +121,27 @@ class AircraftDetail:
 
 
 @dataclass(frozen=True, slots=True)
+class AnomalyCell:
+    """One flagged H3 cell in `ml.anomalies`."""
+
+    h3: str
+    observed: float
+    expected: float
+    z: float
+    direction: str
+    persistent: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AnomalyBucket:
+    """The flagged cells of one 15-minute bucket."""
+
+    bucket: datetime
+    baseline_kind: str
+    cells: tuple[AnomalyCell, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ArrivalFlight:
     """One row of `GET /arrivals`."""
 

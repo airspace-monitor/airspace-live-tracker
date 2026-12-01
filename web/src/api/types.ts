@@ -101,6 +101,23 @@ export interface Arrivals {
   flights: ArrivalFlight[]
 }
 
+export type AnomalyDirection = 'high' | 'low'
+
+export interface AnomalyCell {
+  h3: string
+  observed: number
+  expected: number
+  z: number
+  direction: AnomalyDirection
+  persistent: boolean
+}
+
+export interface AnomalyBucket {
+  bucket: string
+  baseline_kind: 'hour_of_week' | 'cold_start'
+  cells: AnomalyCell[]
+}
+
 /** `GET /aircraft/{icao24}` (docs/05-api-contract.md). destination/eta are null until M4. */
 export interface AircraftDetail {
   icao24: string

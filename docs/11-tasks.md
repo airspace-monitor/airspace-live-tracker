@@ -150,15 +150,15 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
 | M4.1 | `baseline_recompute` | A | ✅ | 2026-11-29: daily 02:00 over the 28 days before today. Median and MAD per (cell, hour of week) with empty buckets as 0 and thin buckets left out ([D18](#decided-while-building)); replaced in one transaction, refuses a rebuild that halves the table. `infra/test-db.sh` checks the statistics, a rerun and the refusal |
-| M4.2 | `anomaly_scoring`: scoring, persistence, clusters, events | B | ⬜ | |
-| M4.3 | `/anomalies` endpoint and heatmap layer with legend | B | ⬜ | |
+| M4.2 | `anomaly_scoring`: scoring, persistence, clusters, events | B | 🟡 | 2026-12-01: `orchestrator/anomalies.py` scores the just-closed 15-min bucket, applies hour-of-week/cold-start baselines, writes persistent flagged cells to `ml.anomalies` and emits `anomaly_start`/`anomaly_end` events. Registered on the 2/17/32/47 schedule; live run/deploy verification pending. |
+| M4.3 | `/anomalies` endpoint and heatmap layer with legend | B | 🟡 | `GET /anomalies` returns the latest scored bucket; the map uses an H3HexagonLayer with high/low colours, persistence outline and a legend. Code/tests pass; waiting for the first live scored bucket. |
 | M4.4 | Anomaly evaluation (synthetic injection, events/day) and model card | B | ⬜ | |
 | M4.5 | MLflow on the VM (tailnet only); `ops.model_runs`; public Grafana Models dashboard | B | ⬜ | |
 | M4.6 | ETA training data, features, baselines B0 and B1 | B | 🟡 | `ml/eta/`: safe per-day extractor, shared feature functions, 25 km B1 baseline with airport fallback, runner and tests. A limited-history run exists; the final last-full-week B0/B1 still needs enough labels. |
 | M4.7 | ETA LightGBM quantile models; weekly `train_eta`; promotion rule | B | 🟡 | Selected final candidate on `docs/eta-provisional-baseline` (not merged): p50 1.65 min vs B1 2.49 min on 50,858 test rows; p10–p90 coverage 0.757, so p50 is usable but the interval is not yet calibrated. Weekly `train_eta`, MLflow/`ops.model_runs` and final promotion are still missing. |
 | M4.8 | ETA inference in the stream-worker; `/arrivals`; arrivals board | B | ✅ | 2026-12-01: stream-worker loads the final p50/p10/p90 boosters from `/srv/airspace/models/eta`, builds candidates with the shared `ml.eta.features` rules and writes `ml.eta_predictions`; public-api exposes `/arrivals` and aircraft-card ETA; the web Arrivals panel reads it. Verified live with 26 predictions and a populated LOWW arrivals response. The UI shows p50 only because interval coverage is 0.757, not 0.80. |
 | M4.9 | `destination_inference` (route lookup); top-3 in the aircraft card | B | ✅ | `services/orchestrator` job every 5 min joins active `core.flights` to `ref.callsign_routes`, writes top-3 shares to `ml.dest_predictions`; public-api returns the latest prediction and the card renders the bars with an “estimate” label. M4.10 evaluates accuracy. |
-| M4.10 | Destination accuracy vs the nearest-airport baseline; model cards | B | 🟡 | `ml/destination/`: evaluation SQL, pure top-1/top-3/nearest-airport evaluator, fixture tests and route-lookup model card. Live accuracy numbers still need a production-DB evaluation run before the card is final. |
+| M4.10 | Destination accuracy vs the nearest-airport baseline; model cards | B | ✅ | 2026-12-01: live evaluation over 716,115 rows / 238,705 finalized flights; deterministic 5,000-flight sample. Top-1 / top-3 / nearest-airport baseline: 0.658 / 0.757 / 0.054 at 10%, 0.630 / 0.743 / 0.194 at 50%, 0.630 / 0.742 / 0.346 at 90%. The destination model card records the sample and failure modes. |
 
 ## M5 · LLM (weeks 5–7)
 

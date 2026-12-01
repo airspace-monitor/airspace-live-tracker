@@ -30,6 +30,8 @@ def load_cases(path: Path) -> list[DestinationCase]:
     grouped: dict[str, dict[str, object]] = {}
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
+            if not row.get("lat") or not row.get("lon"):
+                continue
             flight_id = row["flight_id"]
             case = grouped.setdefault(
                 flight_id,

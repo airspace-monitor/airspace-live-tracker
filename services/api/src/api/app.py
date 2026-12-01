@@ -20,7 +20,7 @@ from airspace_common.log import configure_logging
 from airspace_common.request_count import CountRequests, RequestCounter, serve_count
 from airspace_common.settings import ApiSettings
 from airspace_common.timefmt import iso_z
-from api.models import FIELDS, AircraftDetail, Arrivals, EventRow, Snapshot, StateRow
+from api.models import FIELDS, AircraftDetail, AnomalyBucket, Arrivals, EventRow, Snapshot, StateRow
 from api.notifier import EVENT_CHANNEL, SNAPSHOT_CHANNEL, Notifier, Notify, PgNotifier
 from api.store import Bbox, PgStore, Store
 
@@ -317,6 +317,24 @@ def arrivals_payload(arrivals: Arrivals) -> dict[str, Any]:
     }
 
 
+def anomalies_payload(anomalies: AnomalyBucket) -> dict[str, Any]:
+    return {
+        "bucket": iso_z(anomalies.bucket, "seconds"),
+        "baseline_kind": anomalies.baseline_kind,
+        "cells": [
+            {
+                "h3": cell.h3,
+                "observed": cell.observed,
+                "expected": cell.expected,
+                "z": cell.z,
+                "direction": cell.direction,
+                "persistent": cell.persistent,
+            }
+            for cell in anomalies.cells
+        ],
+    }
+
+
 def build_app(
     store: Store,
     notifier: Notifier,
@@ -479,6 +497,21 @@ def build_app(
             log.exception("arrivals_query_failed", airport=code)
             return _error(503, "database_unavailable", "the database is not reachable")
         return JSONResponse(arrivals_payload(rows), headers={"Cache-Control": "no-store"})
+
+    @router.get("/anomalies")
+    async def anomalies(bucket: str | None = None) -> JSONResponse:
+        try:
+            at = None if bucket in (None, "latest") else parse_snapshot_time(bucket)
+        except BadRequest as exc:
+            return _error(422, exc.code, exc.message)
+        try:
+            rows = await run_in_threadpool(store.anomalies, at)
+        except Exception:
+            log.exception("anomalies_query_failed")
+            return _error(503, "database_unavailable", "the database is not reachable")
+        if rows is None:
+            return _error(404, "anomalies_not_found", "no scored anomaly bucket yet")
+        return JSONResponse(anomalies_payload(rows), headers={"Cache-Control": "no-store"})
 
     @router.get("/health")
     async def health() -> JSONResponse:

@@ -14,6 +14,8 @@ from api.models import (
     AircraftDestination,
     AircraftDetail,
     AircraftEta,
+    AnomalyBucket,
+    AnomalyCell,
     ArrivalFlight,
     Arrivals,
     DestinationCandidate,
@@ -124,6 +126,15 @@ class FakeStore:
             ),
         )
         self.arrivals_calls: list[str] = []
+        self.anomalies_row = AnomalyBucket(
+            bucket=T,
+            baseline_kind="hour_of_week",
+            cells=(
+                AnomalyCell("841e15bffffffff", 42.1, 28.0, 3.4, "high", True),
+                AnomalyCell("841e15bfffffff0", 1.0, 8.0, -3.2, "low", False),
+            ),
+        )
+        self.anomalies_calls: list[datetime | None] = []
 
     def snapshot(self, at: datetime | None = None, bbox: Bbox | None = None) -> Snapshot | None:
         if self.fail:
@@ -154,6 +165,12 @@ class FakeStore:
             raise RuntimeError("database is down")
         self.arrivals_calls.append(airport_icao)
         return self.arrivals_row
+
+    def anomalies(self, bucket: datetime | None) -> AnomalyBucket | None:
+        if self.fail:
+            raise RuntimeError("database is down")
+        self.anomalies_calls.append(bucket)
+        return self.anomalies_row
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]:
         if self.fail:
@@ -422,6 +439,35 @@ def test_arrivals_rejects_an_unknown_airport(client: TestClient) -> None:
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_airport"
+
+
+def test_anomalies_latest_returns_flagged_cells(client: TestClient, store: FakeStore) -> None:
+    body = client.get("/api/v1/anomalies").json()
+
+    assert store.anomalies_calls == [None]
+    assert body["bucket"] == "2026-11-03T13:26:58Z"
+    assert body["baseline_kind"] == "hour_of_week"
+    assert body["cells"][0] == {
+        "h3": "841e15bffffffff",
+        "observed": 42.1,
+        "expected": 28.0,
+        "z": 3.4,
+        "direction": "high",
+        "persistent": True,
+    }
+
+
+def test_anomalies_bucket_is_passed_through(client: TestClient, store: FakeStore) -> None:
+    client.get("/api/v1/anomalies", params={"bucket": "2026-11-03T13:15:00Z"})
+
+    assert store.anomalies_calls == [datetime(2026, 11, 3, 13, 15, tzinfo=UTC)]
+
+
+def test_anomalies_invalid_bucket_is_422(client: TestClient) -> None:
+    response = client.get("/api/v1/anomalies", params={"bucket": "yesterday"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_timestamp"
 
 
 def test_unknown_aircraft_is_404(client: TestClient, store: FakeStore) -> None:

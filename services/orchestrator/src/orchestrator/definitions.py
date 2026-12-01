@@ -7,6 +7,7 @@ milestone builds them.
 from dagster import Definitions
 
 from orchestrator.aggregates import agg_backfill_refresh, agg_backfill_refresh_schedule
+from orchestrator.anomalies import anomaly_scoring, anomaly_scoring_schedule
 from orchestrator.backup import backup
 from orchestrator.baseline import baseline_recompute
 from orchestrator.carbon import carbon_readings_record, carbon_readings_record_schedule
@@ -29,6 +30,7 @@ from orchestrator.sessionizer import flights_sessionizer, flights_sessionizer_sc
 defs = Definitions(
     jobs=[
         agg_backfill_refresh,
+        anomaly_scoring,
         backup,
         baseline_recompute,
         carbon_readings_record,
@@ -47,6 +49,7 @@ defs = Definitions(
     sensors=[carbon_deferral_sensor],
     schedules=[
         agg_backfill_refresh_schedule,
+        anomaly_scoring_schedule,
         carbon_readings_record_schedule,
         collector_gap_check_schedule,
         destination_inference_schedule,

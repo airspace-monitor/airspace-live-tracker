@@ -10,6 +10,8 @@ from api.models import (
     AircraftDestination,
     AircraftDetail,
     AircraftEta,
+    AnomalyBucket,
+    AnomalyCell,
     ArrivalFlight,
     Arrivals,
     DestinationCandidate,
@@ -152,6 +154,14 @@ WHERE f.arr_icao = %s
 ORDER BY eta_p50 NULLS LAST
 """
 
+_LATEST_ANOMALY_BUCKET_SQL = "SELECT max(bucket) FROM ml.anomalies"
+_ANOMALIES_SQL = """
+SELECT h3_r4, observed, expected, robust_z, direction, persistent, baseline_kind
+FROM ml.anomalies
+WHERE bucket = %s
+ORDER BY abs(robust_z) DESC, h3_r4
+"""
+
 # DISTINCT ON keeps one point per reported position, taking the freshest snapshot for it.
 _TRACK_SQL = """
 SELECT * FROM (
@@ -199,6 +209,8 @@ class Store(Protocol):
     def aircraft(self, icao24: str) -> AircraftDetail | None: ...
 
     def arrivals(self, airport_icao: str) -> Arrivals: ...
+
+    def anomalies(self, bucket: datetime | None) -> AnomalyBucket | None: ...
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]: ...
 
@@ -384,6 +396,32 @@ class PgStore:
             airport_icao=airport_icao,
             generated_at=datetime.now(UTC),
             flights=tuple(flights),
+        )
+
+    def anomalies(self, bucket: datetime | None) -> AnomalyBucket | None:
+        with self._pool.connection() as conn:
+            if bucket is None:
+                row = conn.execute(_LATEST_ANOMALY_BUCKET_SQL).fetchone()
+                if row is None or row[0] is None:
+                    return None
+                bucket = row[0]
+            rows = conn.execute(_ANOMALIES_SQL, (bucket,)).fetchall()
+        if not rows:
+            return None
+        return AnomalyBucket(
+            bucket=bucket,
+            baseline_kind=str(rows[0][6]),
+            cells=tuple(
+                AnomalyCell(
+                    h3=format(int(row[0]), "x").zfill(15),
+                    observed=float(row[1]),
+                    expected=float(row[2]),
+                    z=float(row[3]),
+                    direction=str(row[4]),
+                    persistent=bool(row[5]),
+                )
+                for row in rows
+            ),
         )
 
     def track(self, icao24: str, minutes: int) -> tuple[TrackPoint, ...]:

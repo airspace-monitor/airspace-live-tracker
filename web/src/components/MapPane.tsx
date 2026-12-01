@@ -8,15 +8,18 @@ import {
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './map.css'
-import { useAircraftTrack, useLiveSnapshot } from '../api/queries'
+import { useAircraftTrack, useAnomalies, useLiveSnapshot } from '../api/queries'
+import type { AnomalyCell } from '../api/types'
 import { MAP_STYLE } from '../lib/basemap'
 import { parseAircraft, type Aircraft } from '../lib/aircraft'
 import type { MapFocus } from '../lib/mapFocus'
 import { aircraftLayer } from '../map/aircraftLayer'
+import { anomalyLayer } from '../map/anomalyLayer'
 import { advanceMotion, updateMotion, type MotionAircraft } from '../map/motion'
 import { buildTrail, liveGapDegrees, liveTailSegment, selectedHaloLayer, trailLayer, type TrailSegment } from '../map/trailLayer'
 import { AircraftCard } from './AircraftCard'
 import { AltitudeLegend } from './AltitudeLegend'
+import { AnomalyLegend } from './AnomalyLegend'
 
 interface MapPaneProps {
   focus?: MapFocus | null
@@ -28,6 +31,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const motionRef = useRef<MotionAircraft[]>([])
   const trailRef = useRef<TrailSegment[]>([])
+  const anomalyRef = useRef<AnomalyCell[]>([])
   const selectedIdRef = useRef<string | null>(null)
   const focusRef = useRef<MapFocus | null>(focus)
   const revisionRef = useRef(0)
@@ -35,6 +39,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
   const lastFrameRef = useRef(0)
   const lastSnapshotRef = useRef<string | null>(null)
   const { data } = useLiveSnapshot()
+  const anomalies = useAnomalies()
   const [selected, setSelected] = useState<Aircraft | null>(null)
   const [zoom, setZoom] = useState(4)
   const track = useAircraftTrack(selected?.icao24 ?? null)
@@ -53,6 +58,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
       : null
     const layers = []
     let trail = trailRef.current
+    if (anomalyRef.current.length > 0) layers.push(anomalyLayer(anomalyRef.current))
     if (selectedMotion) {
       const map = mapRef.current
       const gap = map ? liveGapDegrees(selectedMotion.lat, map.getZoom()) : undefined
@@ -89,6 +95,11 @@ export default function MapPane({ focus = null }: MapPaneProps) {
     trailRef.current = buildTrail(track.data?.points ?? [])
     applyAircraft()
   }, [track.data, applyAircraft])
+
+  useEffect(() => {
+    anomalyRef.current = anomalies.data?.cells ?? []
+    applyAircraft()
+  }, [anomalies.data, applyAircraft])
 
   const flyTo = useCallback((target: MapFocus) => {
     const map = mapRef.current
@@ -209,6 +220,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
         <AircraftCard aircraft={liveSelected} onClose={() => setSelected(null)} />
       ) : null}
 
+      {anomalies.data ? <AnomalyLegend data={anomalies.data} visible /> : null}
       <AltitudeLegend />
     </div>
   )
