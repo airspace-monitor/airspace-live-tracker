@@ -35,8 +35,8 @@ describe('liveTailSegment', () => {
     const live = liveTailSegment(segments, [16.2, 48.2], 3000)
 
     expect(live?.from).toEqual([16.1, 48.1])
-    expect(live?.to[0]).toBeCloseTo(16.19)
-    expect(live?.to[1]).toBeCloseTo(48.19)
+    expect(live?.to[0]).toBeCloseTo(16.193, 3)
+    expect(live?.to[1]).toBeCloseTo(48.193, 3)
     expect(live?.alt_m).toBe(3000)
   })
 

@@ -30,23 +30,27 @@ export function buildTrail(points: TrackPoint[]): TrailSegment[] {
 
 /**
  * A short live segment from the newest reported point to the animated aircraft.
- * `fraction` < 1 leaves a small gap before the icon; the aircraft keeps moving after
- * the last snapshot, so without this the trail visibly stops behind it.
+ * The endpoint is a fixed distance behind the aircraft, not a percentage of the gap:
+ * a percentage makes the line move at a fraction of the aircraft's speed.
  */
 export function liveTailSegment(
   segments: TrailSegment[],
   current: [number, number],
   alt_m: number | null,
-  fraction = 0.9,
+  gap_deg = 0.01,
 ): TrailSegment | null {
   const last = segments[segments.length - 1]
   if (!last) return null
   const [fromLon, fromLat] = last.to
   const [toLon, toLat] = current
   if (![fromLon, fromLat, toLon, toLat].every(Number.isFinite)) return null
+  const dLon = toLon - fromLon
+  const dLat = toLat - fromLat
+  const length = Math.hypot(dLon, dLat)
+  if (length <= gap_deg) return null
   const end: [number, number] = [
-    fromLon + (toLon - fromLon) * fraction,
-    fromLat + (toLat - fromLat) * fraction,
+    toLon - (dLon / length) * gap_deg,
+    toLat - (dLat / length) * gap_deg,
   ]
   if (Math.abs(end[0] - fromLon) < 1e-9 && Math.abs(end[1] - fromLat) < 1e-9) return null
   return { from: last.to, to: end, alt_m: alt_m ?? last.alt_m }
