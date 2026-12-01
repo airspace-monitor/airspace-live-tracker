@@ -1,4 +1,5 @@
-import { H3HexagonLayer } from '@deck.gl/geo-layers'
+import { PolygonLayer } from '@deck.gl/layers'
+import { cellToBoundary } from 'h3-js'
 import type { AnomalyCell } from '../api/types'
 
 const HIGH: [number, number, number] = [214, 69, 69]
@@ -9,11 +10,12 @@ export function anomalyColor(cell: AnomalyCell): [number, number, number, number
   return [r, g, b, Math.round(Math.min(0.15 + 0.1 * Math.abs(cell.z), 0.6) * 255)]
 }
 
+/** H3 cells are converted to lon/lat rings; the historical trail and aircraft stay on top. */
 export function anomalyLayer(cells: AnomalyCell[], visible = true) {
-  return new H3HexagonLayer<AnomalyCell>({
+  return new PolygonLayer<AnomalyCell>({
     id: 'anomaly-heatmap',
     data: visible ? cells : [],
-    getHexagon: (cell) => cell.h3,
+    getPolygon: (cell) => cellToBoundary(cell.h3).map(([lat, lon]) => [lon, lat]),
     getFillColor: anomalyColor,
     getLineColor: (cell): [number, number, number, number] =>
       cell.persistent ? [255, 255, 255, 40] : [255, 255, 255, 130],
