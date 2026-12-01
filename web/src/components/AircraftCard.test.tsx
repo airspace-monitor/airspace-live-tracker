@@ -59,7 +59,7 @@ describe('AircraftCard', () => {
     expect(screen.getByText('389 kt')).toBeInTheDocument()
     expect(screen.getByText('+984 fpm')).toBeInTheDocument()
     expect(screen.getByText('LOWW')).toBeInTheDocument()
-    expect(screen.getByText('Estimate arrives in M4')).toBeInTheDocument()
+    expect(screen.getByText('No route history for this callsign')).toBeInTheDocument()
   })
 
   it('closes from the button', () => {

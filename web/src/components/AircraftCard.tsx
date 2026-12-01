@@ -98,7 +98,9 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
               ))}
             </ul>
           ) : (
-            <p className="mt-0.5 text-[11px] text-muted">Estimate arrives in M4</p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {data ? 'No route history for this callsign' : 'Estimate unavailable'}
+            </p>
           )}
         </div>
 
@@ -110,7 +112,9 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
               <span className="text-muted">to {data.eta.airport_icao} · estimate</span>
             </p>
           ) : (
-            <p className="mt-0.5 text-[11px] text-muted">—</p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {data ? 'No ETA — not an inbound candidate' : '—'}
+            </p>
           )}
         </div>
       </div>
