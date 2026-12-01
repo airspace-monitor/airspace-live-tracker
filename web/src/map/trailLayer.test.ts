@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrail, liveTailSegment } from './trailLayer'
+import {
+  buildTrail,
+  liveGapDegrees,
+  liveTailSegment,
+  LIVE_TRAIL_MAX_GAP_DEG,
+} from './trailLayer'
 
 describe('buildTrail', () => {
   it('builds one segment per consecutive pair and uses the destination altitude', () => {
@@ -26,6 +31,13 @@ describe('buildTrail', () => {
 })
 
 describe('liveTailSegment', () => {
+  it('uses a capped geographic gap at low zoom and pixels at high zoom', () => {
+    expect(liveGapDegrees(48, 4)).toBe(LIVE_TRAIL_MAX_GAP_DEG)
+    const highZoom = liveGapDegrees(48, 16)
+    expect(highZoom).toBeGreaterThan(0)
+    expect(highZoom).toBeLessThan(LIVE_TRAIL_MAX_GAP_DEG)
+  })
+
   it('extends the newest trail point most of the way to the moving aircraft', () => {
     const segments = buildTrail([
       [100, 16.0, 48.0, 1000],

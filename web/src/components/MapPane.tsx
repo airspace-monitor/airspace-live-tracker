@@ -14,7 +14,7 @@ import { parseAircraft, type Aircraft } from '../lib/aircraft'
 import type { MapFocus } from '../lib/mapFocus'
 import { aircraftLayer } from '../map/aircraftLayer'
 import { advanceMotion, updateMotion, type MotionAircraft } from '../map/motion'
-import { buildTrail, liveTailSegment, selectedHaloLayer, trailLayer, type TrailSegment } from '../map/trailLayer'
+import { buildTrail, liveGapDegrees, liveTailSegment, selectedHaloLayer, trailLayer, type TrailSegment } from '../map/trailLayer'
 import { AircraftCard } from './AircraftCard'
 import { AltitudeLegend } from './AltitudeLegend'
 
@@ -54,10 +54,13 @@ export default function MapPane({ focus = null }: MapPaneProps) {
     const layers = []
     let trail = trailRef.current
     if (selectedMotion) {
+      const map = mapRef.current
+      const gap = map ? liveGapDegrees(selectedMotion.lat, map.getZoom()) : undefined
       const live = liveTailSegment(
         trail,
         [selectedMotion.lon, selectedMotion.lat],
         selectedMotion.alt_m,
+        gap,
       )
       if (live) trail = [...trail, live]
     }
