@@ -35,9 +35,27 @@ The M4.4 harness is in `ml/anomaly/evaluate.py`:
 The harness is intentionally separate from the live scorer so the same cell/bucket truth can be
 used by the model card and tests.
 
-Current status: the scorer and harness are implemented and unit-tested; a production hold-out
-injection and events/day measurement still need the first accumulated scoring window. Do not quote
-precision/recall numbers until that run exists.
+Current status: the scorer and harness are implemented and unit-tested. A synthetic calibration run
+on 2026-12-01 used 2,000 real hour-of-week baseline rows sampled from `agg.baseline_h3_how` with
+`n_weeks >= 3`, simulated four weeks of observations, and injected consecutive two-bucket +60%
+anomalies into 10% of cells:
+
+| Metric | Value |
+|---|---:|
+| Baseline cells | 2,000 |
+| Injected persistent cells | 127 |
+| Persistent flags | 127 |
+| Precision | 1.00 |
+| Recall | 1.00 |
+| Persistent flags/day | 31.75 |
+
+That perfect separation is expected because the injection is deliberately large; it is a calibration
+check, not evidence of real-world precision. The harness is in `ml/anomaly/synthetic_eval.py`; a
+separate production hold-out injection remains the final validation step. Do not quote
+precision/recall as production performance.
+
+The first live scoring buckets produced 11 `anomaly_start` events; they have not yet been labelled
+against real storms/closures, so the qualitative event list remains to be built.
 
 ## Known limitations
 
