@@ -293,6 +293,11 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
         (int(row[0]), str(row[1]))
         for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
     }
+    previous_persistent = {
+        (int(row[0]), str(row[1]))
+        for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
+        if row[2]
+    }
     flagged: list[Flagged] = []
     for row in observed:
         baseline = baselines.get(row.h3_r4)
@@ -338,7 +343,7 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
                     MODEL_VERSION,
                 ),
             )
-        events = _events(conn, bucket, current_clusters, previous_clusters, previous)
+        events = _events(conn, bucket, current_clusters, previous_clusters, previous_persistent)
     return len(flagged), events
 
 
