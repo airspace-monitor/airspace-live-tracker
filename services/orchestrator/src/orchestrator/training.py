@@ -88,14 +88,29 @@ def run_training(
     promoted = False
     run_id = f"local-{metrics['model_version']}"
     try:
-        run_id, promoted = _log_mlflow(metrics, output_dir)
+        run_id, promoted = _log_mlflow(metrics, output_dir, _champion_mae(conn))
     except Exception:
         log.warning("MLflow logging failed; keeping the local model run", exc_info=True)
     _record_model_run(conn, metrics, run_id=run_id, promoted=promoted)
     return metrics
 
 
-def _log_mlflow(metrics: dict[str, object], output_dir: Path) -> tuple[str, bool]:
+def _champion_mae(conn: psycopg.Connection) -> float | None:
+    """The best promoted run already recorded in the public model-run table."""
+    row = conn.execute(
+        """
+        SELECT min((metrics->>'model_mae_min')::double precision)
+        FROM ops.model_runs
+        WHERE model = %s AND promoted
+        """,
+        (MODEL_NAME,),
+    ).fetchone()
+    return float(row[0]) if row and row[0] is not None else None
+
+
+def _log_mlflow(
+    metrics: dict[str, object], output_dir: Path, champion_mae: float | None
+) -> tuple[str, bool]:
     """Log the run/artifact and move the champion alias only if the promotion rule passes."""
     import mlflow
     from mlflow.tracking import MlflowClient
@@ -125,16 +140,22 @@ def _log_mlflow(metrics: dict[str, object], output_dir: Path) -> tuple[str, bool
         client = MlflowClient()
         version = mlflow.register_model(f"runs:/{run.info.run_id}/model", MODEL_NAME).version
         client.set_registered_model_alias(MODEL_NAME, "challenger", version)
-        champion_mae: float | None = None
+        mlflow_champion_mae: float | None = None
         try:
             champion = client.get_model_version_by_alias(MODEL_NAME, "champion")
             source = champion.source
             if source.startswith("runs:/"):
-                champion_mae = float(
+                mlflow_champion_mae = float(
                     client.get_run(source.split("/")[1]).data.metrics["model_mae_min"]
                 )
         except Exception:
-            champion_mae = None
+            mlflow_champion_mae = None
+        if mlflow_champion_mae is not None:
+            champion_mae = (
+                mlflow_champion_mae
+                if champion_mae is None
+                else min(champion_mae, mlflow_champion_mae)
+            )
         promoted = should_promote(
             challenger_mae=float(metrics["model_mae_min"]),
             champion_mae=champion_mae,
