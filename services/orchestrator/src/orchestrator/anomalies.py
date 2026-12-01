@@ -68,7 +68,7 @@ CROSS JOIN buckets b
 LEFT JOIN agg.traffic_h3_15m t ON t.bucket = b.bucket AND t.h3_r4 = c.h3_r4
 """
 
-PREVIOUS_SQL = "SELECT h3_r4, direction FROM ml.anomalies WHERE bucket = %s"
+PREVIOUS_SQL = "SELECT h3_r4, direction, persistent FROM ml.anomalies WHERE bucket = %s"
 
 INSERT_ANOMALY = """
 INSERT INTO ml.anomalies
@@ -292,8 +292,7 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
     previous = {
         (int(row[0]), str(row[1]))
         for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
-    }
-    flagged: list[Flagged] = []
+    }    flagged: list[Flagged] = []
     for row in observed:
         baseline = baselines.get(row.h3_r4)
         if baseline is None:
@@ -318,6 +317,7 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
     previous_flagged = [
         Flagged(int(row[0]), 0.0, 0.0, 0.0, str(row[1]), True, "hour_of_week")
         for row in previous_flags
+        if row[2]
     ]
     previous_clusters = cluster_cells(previous_flagged)
 
