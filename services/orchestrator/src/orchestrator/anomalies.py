@@ -292,7 +292,8 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
     previous = {
         (int(row[0]), str(row[1]))
         for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
-    }    flagged: list[Flagged] = []
+    }
+    flagged: list[Flagged] = []
     for row in observed:
         baseline = baselines.get(row.h3_r4)
         if baseline is None:
