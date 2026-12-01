@@ -1,7 +1,8 @@
 # ETA data, baselines and training
 
 This directory holds the M4.6 ETA data/feature/baseline layer and the M4.7 LightGBM training
-pipeline. The model is not served yet; M4.8 owns serving and the Arrivals panel.
+pipeline. M4.8 serves the promoted p50 model in the stream-worker and the Arrivals panel; the
+weekly `train_eta` Dagster job logs challengers and applies the promotion rule.
 
 ## Data and split
 

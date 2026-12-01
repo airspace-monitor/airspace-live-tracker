@@ -2,9 +2,9 @@
 
 ## Intended use
 
-Estimate the remaining time to touchdown for inbound flights to LOWW, LZIB and LHBP. The first
-stage is the B0/B1 baseline; the promoted LightGBM model is M4.7. The model is not served until it
-beats B1 on the final hold-out.
+Estimate the remaining time to touchdown for inbound flights to LOWW, LZIB and LHBP. The promoted
+p50 LightGBM model is served by the stream-worker and shown in the Arrivals panel; the p10-p90
+interval is experimental because coverage is 0.757.
 
 ## Data
 
@@ -77,4 +77,6 @@ The model’s point estimate beats B1 by about 34%. Coverage improved from 0.642
 more labels were rebuilt, but it is still below 0.80. Serve p50 as the estimate unless the interval
 is calibrated; do not present the raw p10–p90 range as an 80% range.
 
-No more rebuilds are planned for this model. The next step is M4.8 serving.
+No more rebuilds are planned for this model. It is served from `/srv/airspace/models/eta` by the
+stream-worker (M4.8); the weekly `train_eta` job logs challengers to MLflow and only moves the
+`champion` alias if they beat both B1 and the promoted `ops.model_runs` baseline.
