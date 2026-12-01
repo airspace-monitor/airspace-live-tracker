@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrail } from './trailLayer'
+import { buildTrail, liveTailSegment } from './trailLayer'
 
 describe('buildTrail', () => {
   it('builds one segment per consecutive pair and uses the destination altitude', () => {
@@ -22,5 +22,28 @@ describe('buildTrail', () => {
       [220, 16.2, 48.2, 3000],
     ])
     expect(segments).toEqual([])
+  })
+})
+
+describe('liveTailSegment', () => {
+  it('extends the newest trail point most of the way to the moving aircraft', () => {
+    const segments = buildTrail([
+      [100, 16.0, 48.0, 1000],
+      [160, 16.1, 48.1, 2000],
+    ])
+
+    const live = liveTailSegment(segments, [16.2, 48.2], 3000)
+
+    expect(live?.from).toEqual([16.1, 48.1])
+    expect(live?.to[0]).toBeCloseTo(16.19)
+    expect(live?.to[1]).toBeCloseTo(48.19)
+    expect(live?.alt_m).toBe(3000)
+  })
+
+  it('does not create a segment when there is no history or no movement', () => {
+    expect(liveTailSegment([], [16.2, 48.2], 3000)).toBeNull()
+
+    const segments = buildTrail([[100, 16.0, 48.0, 1000]])
+    expect(liveTailSegment(segments, [16.0, 48.0], 1000)).toBeNull()
   })
 })

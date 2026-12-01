@@ -14,7 +14,7 @@ import { parseAircraft, type Aircraft } from '../lib/aircraft'
 import type { MapFocus } from '../lib/mapFocus'
 import { aircraftLayer } from '../map/aircraftLayer'
 import { advanceMotion, updateMotion, type MotionAircraft } from '../map/motion'
-import { buildTrail, selectedHaloLayer, trailLayer, type TrailSegment } from '../map/trailLayer'
+import { buildTrail, liveTailSegment, selectedHaloLayer, trailLayer, type TrailSegment } from '../map/trailLayer'
 import { AircraftCard } from './AircraftCard'
 import { AltitudeLegend } from './AltitudeLegend'
 
@@ -52,7 +52,16 @@ export default function MapPane({ focus = null }: MapPaneProps) {
       ? (motionRef.current.find((row) => row.icao24 === selectedIdRef.current) ?? null)
       : null
     const layers = []
-    if (trailRef.current.length > 0) layers.push(trailLayer(trailRef.current))
+    let trail = trailRef.current
+    if (selectedMotion) {
+      const live = liveTailSegment(
+        trail,
+        [selectedMotion.lon, selectedMotion.lat],
+        selectedMotion.alt_m,
+      )
+      if (live) trail = [...trail, live]
+    }
+    if (trail.length > 0) layers.push(trailLayer(trail))
     layers.push(selectedHaloLayer(selectedMotion))
     layers.push(
       aircraftLayer(
