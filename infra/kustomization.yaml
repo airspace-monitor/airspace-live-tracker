@@ -19,7 +19,6 @@ resources:
   - k8s/carbon-signal.yaml
   - k8s/carbon-controller.yaml
   - k8s/dagster.yaml
-  - k8s/mlflow.yaml
   - k8s/grafana.yaml
 
 configMapGenerator:
