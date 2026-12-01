@@ -14,6 +14,7 @@ dependencies = [
   # ref_refresh: H3 r4 cell → country.
   "h3>=4.1",
   # The backup job queries the catalog directly (Dagster itself uses psycopg2).
+  "mlflow-skinny>=2.17,<3",
   "psycopg[binary]>=3.2",
 ]
 

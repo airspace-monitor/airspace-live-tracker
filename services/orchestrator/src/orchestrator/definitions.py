@@ -26,6 +26,7 @@ from orchestrator.rebuild import flights_rebuild
 from orchestrator.ref_refresh import ref_refresh, ref_refresh_schedule
 from orchestrator.routes import routes_refresh
 from orchestrator.sessionizer import flights_sessionizer, flights_sessionizer_schedule
+from orchestrator.training import train_eta, train_eta_schedule
 
 defs = Definitions(
     jobs=[
@@ -45,6 +46,7 @@ defs = Definitions(
         metar_fetch,
         ref_refresh,
         routes_refresh,
+        train_eta,
     ],
     sensors=[carbon_deferral_sensor],
     schedules=[
@@ -58,5 +60,6 @@ defs = Definitions(
         flights_sessionizer_schedule,
         metar_fetch_schedule,
         ref_refresh_schedule,
+        train_eta_schedule,
     ],
 )

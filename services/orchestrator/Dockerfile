@@ -31,6 +31,8 @@ RUN apt-get update \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10002 dagster
 COPY --from=build /app/.venv /app/.venv
+# The weekly ETA trainer runs the safe extractor and the training module from the source tree.
+COPY --from=build /app/ml /app/ml
 COPY services/orchestrator/dagster_home /opt/dagster/home
 # Run logs and op outputs; a shared volume in compose, so the webserver can show them.
 RUN install -d -o dagster -g dagster /opt/dagster/home/storage
