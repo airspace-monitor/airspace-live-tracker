@@ -31,6 +31,10 @@ spec:
               value: postgres://stream_worker:$(STREAM_WORKER_PASSWORD)@db:5432/airspace?sslmode=disable
             - name: ETA_MODEL_DIR
               value: /models/eta
+            - name: MLFLOW_TRACKING_URI
+              value: http://mlflow:5000
+            - { name: ETA_MLFLOW_MODEL, value: eta }
+            - { name: ETA_RELOAD_SECONDS, value: "600" }
           volumeMounts:
             - name: eta-model
               mountPath: /models/eta

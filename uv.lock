@@ -221,6 +221,7 @@ source = { editable = "services/stream" }
 dependencies = [
     { name = "airspace-common" },
     { name = "airspace-ml" },
+    { name = "mlflow-skinny" },
     { name = "psycopg", extra = ["binary"] },
     { name = "structlog" },
 ]
@@ -229,6 +230,7 @@ dependencies = [
 requires-dist = [
     { name = "airspace-common", editable = "libs/airspace_common" },
     { name = "airspace-ml", editable = "ml" },
+    { name = "mlflow-skinny", specifier = ">=2.17,<3" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "structlog", specifier = ">=24.4" },
 ]

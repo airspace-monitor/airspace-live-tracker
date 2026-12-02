@@ -116,6 +116,20 @@ def load_model(directory: Path | None) -> EtaModel | None:
     return EtaModel(directory)
 
 
+def load_mlflow_champion(tracking_uri: str | None, model_name: str = "eta") -> EtaModel | None:
+    """Download `models:/<name>@champion` and load it; None when MLflow has no champion."""
+    if not tracking_uri:
+        return None
+    try:
+        import mlflow
+
+        mlflow.set_tracking_uri(tracking_uri)
+        artifact_dir = mlflow.artifacts.download_artifacts(f"models:/{model_name}@champion")
+    except Exception:
+        return None
+    return load_model(Path(artifact_dir))
+
+
 def row_from_mapping(
     *, mapping: dict[str, Any], flight_id: str, icao24: str, airport_icao: str, at: datetime
 ) -> EtaInput:

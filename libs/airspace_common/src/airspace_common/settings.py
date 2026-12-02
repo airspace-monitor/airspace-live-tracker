@@ -65,6 +65,11 @@ class StreamSettings(BaseSettings):
 
     database_url: SecretStr
     eta_model_dir: Path | None = None
+    # MLflow champion lookup; without a URI (or when no champion exists) the local model directory
+    # above remains the serving fallback.
+    mlflow_tracking_uri: str | None = None
+    eta_mlflow_model: str = "eta"
+    eta_reload_seconds: int = Field(default=600, gt=0)
 
 
 class AdminSettings(BaseSettings):

@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "airspace-common",
   "airspace-ml",
+  "mlflow-skinny>=2.17,<3",
   "psycopg[binary]>=3.2",
   "structlog>=24.4",
 ]

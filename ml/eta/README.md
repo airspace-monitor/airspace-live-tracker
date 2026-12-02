@@ -61,7 +61,9 @@ must beat B1 on that final hold-out before promotion.
 
 ## Serving the model
 
-M4.8 loads the three boosters in the stream-worker. Copy the artifact directory to the VM:
+M4.8 prefers the MLflow `models:/eta@champion` alias and reloads it every 10 minutes. If no
+champion exists, or MLflow is unreachable, it falls back to `/srv/airspace/models/eta`. To install a
+manual fallback, copy the artifact directory to the VM:
 
 ```bash
 sudo mkdir -p /srv/airspace/models/eta
@@ -69,7 +71,8 @@ sudo cp /path/to/artifacts-final/* /srv/airspace/models/eta/
 ```
 
 The stream-worker manifest mounts `/srv/airspace/models/eta` at `/models/eta` and sets
-`ETA_MODEL_DIR=/models/eta`. The directory must contain:
+`ETA_MODEL_DIR=/models/eta`; it also sets `MLFLOW_TRACKING_URI`, `ETA_MLFLOW_MODEL` and
+`ETA_RELOAD_SECONDS`. The directory must contain:
 
 ```text
 eta_p10.txt
