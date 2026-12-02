@@ -1,6 +1,6 @@
 import { useAircraft } from '../api/queries'
 import type { Aircraft } from '../lib/aircraft'
-import { formatFeet, formatKnots, formatUtcTime, formatVerticalRate } from '../lib/format'
+import { formatFeet, formatKnots, formatDisplayTime, formatVerticalRate } from '../lib/format'
 
 interface AircraftCardProps {
   aircraft: Aircraft
@@ -108,7 +108,7 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
           <p className="font-mono text-[9px] uppercase tracking-wider text-muted">ETA</p>
           {data?.eta ? (
             <p className="mt-0.5 font-mono text-[11px] text-text">
-              {formatUtcTime(data.eta.p50)}{' '}
+              {formatDisplayTime(data.eta.p50)}{' '}
               <span className="text-muted">to {data.eta.airport_icao} · estimate</span>
             </p>
           ) : (

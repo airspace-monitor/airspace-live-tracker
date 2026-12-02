@@ -45,7 +45,7 @@ vi.mock('../../api/queries', () => ({
 }))
 
 describe('EventsPanel', () => {
-  it('renders a severity, kind, UTC time and title', () => {
+  it('renders a severity, kind, Vienna time and title', () => {
     render(<EventsPanel />)
 
     expect(
@@ -53,7 +53,7 @@ describe('EventsPanel', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('warn')).toBeInTheDocument()
     expect(screen.getByText('collector gap')).toBeInTheDocument()
-    expect(screen.getByText('16:58:30 UTC')).toBeInTheDocument()
+    expect(screen.getByText('17:58:30 Vienna')).toBeInTheDocument()
   })
 
   it('explains a squawk number on hover', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { EventSeverity } from '../../api/types'
 import { useEventsInfinite } from '../../api/queries'
-import { formatEventKind, formatUtcTime } from '../../lib/format'
+import { formatEventKind, formatDisplayTime } from '../../lib/format'
 import { squawkCodeFromKind } from '../../lib/squawks'
 import { SquawkCode } from '../SquawkCode'
 
@@ -93,7 +93,7 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
                     )}
                   </span>
                   <time dateTime={event.ts} className="ml-auto shrink-0 font-mono text-muted">
-                    {formatUtcTime(event.ts)}
+                    {formatDisplayTime(event.ts)}
                   </time>
                 </div>
                 {hasLocation && onLocate ? (

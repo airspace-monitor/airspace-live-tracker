@@ -83,7 +83,7 @@ Model training runs only in Dagster on the server, never in GitHub Actions.
 
 ## Code conventions
 
-- Time is always UTC `datetime` with tzinfo. Never naive datetimes.
+- Time is always UTC `datetime` with tzinfo. Never naive datetimes. Storage and the API stay UTC; the web UI renders human-facing clock times in `Europe/Vienna` and labels them accordingly.
 - Units are SI internally. Variable names carry units when ambiguous (`alt_m`, `vel_ms`).
 - `icao24` is lower-case hex. Callsigns are trimmed; empty is `None`.
 - SQL lives in `.sql` files or named constants and is never assembled from user input. The only dynamic SQL is the guarded chat path ([07](07-llm.md#guardrails)).

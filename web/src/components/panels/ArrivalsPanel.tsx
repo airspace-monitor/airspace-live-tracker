@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { useArrivals } from '../../api/queries'
 import type { ArrivalPhase } from '../../api/types'
-import { formatUtcTime } from '../../lib/format'
+import { formatDisplayTime } from '../../lib/format'
 
 const AIRPORTS = [
   { icao: 'LOWW', label: 'VIE' },
@@ -73,7 +73,7 @@ export function ArrivalsPanel() {
               </span>
             </span>
             <span className="text-right">
-              <span className="block font-mono text-xs text-text">{formatUtcTime(flight.eta_p50)}</span>
+              <span className="block font-mono text-xs text-text">{formatDisplayTime(flight.eta_p50)}</span>
               <span className="block font-mono text-[10px] text-muted">
                 {Math.round(flight.distance_km)} km
               </span>
@@ -84,7 +84,7 @@ export function ArrivalsPanel() {
 
       {data ? (
         <p className="mt-auto pt-3 font-mono text-[9px] uppercase tracking-wider text-muted">
-          updated {formatUtcTime(data.generated_at)}
+          updated {formatDisplayTime(data.generated_at)}
         </p>
       ) : null}
     </section>

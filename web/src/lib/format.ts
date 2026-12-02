@@ -1,4 +1,13 @@
+import { DISPLAY_TIME_ZONE, DISPLAY_TIME_ZONE_LABEL } from './config'
+
 const countFormat = new Intl.NumberFormat('en-GB')
+const viennaTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: DISPLAY_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+})
 
 export function formatCount(value: number): string {
   return countFormat.format(value)
@@ -20,11 +29,11 @@ export function formatAge(seconds: number | null): string {
   return `${Math.round(minutes / 60)} h ago`
 }
 
-/** "16:58:30 UTC"; timestamps are always rendered in UTC (docs/09-conventions.md). */
-export function formatUtcTime(iso: string): string {
+/** "18:58:30 Vienna"; storage remains UTC, but people read Vienna wall-clock time. */
+export function formatDisplayTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  return `${date.toISOString().slice(11, 19)} UTC`
+  return `${viennaTimeFormat.format(date)} ${DISPLAY_TIME_ZONE_LABEL}`
 }
 
 export function formatEventKind(kind: string): string {

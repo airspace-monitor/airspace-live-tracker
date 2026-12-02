@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   formatAge,
   formatCount,
+  formatDisplayTime,
   formatEventKind,
   formatFeet,
   formatKnots,
-  formatUtcTime,
   formatVerticalRate,
   snapshotAgeSeconds,
 } from './format'
@@ -45,13 +45,17 @@ describe('formatAge', () => {
   })
 })
 
-describe('formatUtcTime', () => {
-  it('renders the UTC clock time', () => {
-    expect(formatUtcTime('2026-11-18T16:58:30Z')).toBe('16:58:30 UTC')
+describe('formatDisplayTime', () => {
+  it('renders the Vienna clock time', () => {
+    expect(formatDisplayTime('2026-11-18T16:58:30Z')).toBe('17:58:30 Vienna')
+  })
+
+  it('handles summer time through the IANA zone', () => {
+    expect(formatDisplayTime('2026-07-18T16:58:30Z')).toBe('18:58:30 Vienna')
   })
 
   it('returns invalid input unchanged', () => {
-    expect(formatUtcTime('nope')).toBe('nope')
+    expect(formatDisplayTime('nope')).toBe('nope')
   })
 })
 
