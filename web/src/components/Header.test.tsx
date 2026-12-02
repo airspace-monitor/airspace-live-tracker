@@ -25,6 +25,5 @@ describe('Header', () => {
       screen.getByText((_, element) => element?.textContent === '1/1 collectors'),
     ).toBeInTheDocument()
     expect(screen.getByText(/snapshot/)).toBeInTheDocument()
-    expect(screen.getByText(/next/)).toBeInTheDocument()
   })
 })

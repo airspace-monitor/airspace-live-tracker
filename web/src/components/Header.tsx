@@ -1,28 +1,13 @@
 import { useStats } from '../api/queries'
 import { useNow } from '../hooks/useNow'
-import {
-  EXPECTED_COLLECTORS,
-  SNAPSHOT_INTERVAL_SECONDS,
-  STALE_AFTER_SECONDS,
-} from '../lib/config'
-import {
-  formatAge,
-  formatCount,
-  formatSnapshotCountdown,
-  nextSnapshotInSeconds,
-  snapshotAgeSeconds,
-} from '../lib/format'
+import { EXPECTED_COLLECTORS, STALE_AFTER_SECONDS } from '../lib/config'
+import { formatAge, formatCount, snapshotAgeSeconds } from '../lib/format'
 
 export function Header() {
   const { data, isPending, isError } = useStats()
-  const now = useNow(1000)
+  const now = useNow()
   const age = snapshotAgeSeconds(data?.snapshot_time ?? null, now)
   const stale = age !== null && age > STALE_AFTER_SECONDS
-  const nextSnapshot = nextSnapshotInSeconds(
-    data?.snapshot_time ?? null,
-    now,
-    SNAPSHOT_INTERVAL_SECONDS,
-  )
 
   return (
     <header className="z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-panel px-3 sm:px-4">
@@ -47,17 +32,6 @@ export function Header() {
             <span title={stale ? 'No snapshot in the last 5 minutes' : undefined}>
               snapshot <span className={stale ? 'text-warn' : 'text-text'}>{formatAge(age)}</span>
             </span>
-            {!stale && nextSnapshot !== null ? (
-              <span
-                className="hidden text-muted sm:inline"
-                title="Estimated from the 90-second collector cadence; delayed if the collector is late"
-              >
-                next{' '}
-                <span className={nextSnapshot === 0 ? 'text-warn' : 'text-text'}>
-                  {formatSnapshotCountdown(nextSnapshot)}
-                </span>
-              </span>
-            ) : null}
             <span aria-hidden="true" className="hidden text-border sm:inline">
               ·
             </span>

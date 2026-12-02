@@ -20,26 +20,6 @@ export function formatAge(seconds: number | null): string {
   return `${Math.round(minutes / 60)} h ago`
 }
 
-/**
- * Estimated whole seconds until the next nominal snapshot, based on the latest snapshot time.
- * It is an estimate: a late collector leaves it at zero ("due") until fresh data arrives.
- */
-export function nextSnapshotInSeconds(
-  snapshotTime: string | null,
-  nowMs: number,
-  intervalSeconds: number,
-): number | null {
-  if (snapshotTime === null) return null
-  const parsed = Date.parse(snapshotTime)
-  if (Number.isNaN(parsed)) return null
-  return Math.max(0, Math.ceil((parsed + intervalSeconds * 1000 - nowMs) / 1000))
-}
-
-export function formatSnapshotCountdown(seconds: number | null): string {
-  if (seconds === null) return 'no estimate'
-  return seconds === 0 ? 'due' : `${seconds} s`
-}
-
 /** "16:58:30 UTC"; timestamps are always rendered in UTC (docs/09-conventions.md). */
 export function formatUtcTime(iso: string): string {
   const date = new Date(iso)
