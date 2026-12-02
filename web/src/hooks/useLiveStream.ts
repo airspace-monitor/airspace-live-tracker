@@ -5,7 +5,7 @@ import { API_BASE } from '../api/client'
 /**
  * Keeps the REST queries fresh from the SSE stream (docs/08-frontend.md#data-flow).
  * EventSource reconnects on its own; every open or snapshot_ready refreshes the
- * header stats and the map snapshot.
+ * header stats and the map snapshot, and every event refreshes the Events feed.
  */
 export function useLiveStream(): void {
   const queryClient = useQueryClient()
@@ -16,13 +16,18 @@ export function useLiveStream(): void {
       void queryClient.invalidateQueries({ queryKey: ['stats'] })
       void queryClient.invalidateQueries({ queryKey: ['snapshot'] })
     }
+    const refreshEvents = () => {
+      void queryClient.invalidateQueries({ queryKey: ['events'] })
+    }
 
     source.addEventListener('snapshot_ready', refresh)
     source.addEventListener('open', refresh)
+    source.addEventListener('event', refreshEvents)
 
     return () => {
       source.removeEventListener('snapshot_ready', refresh)
       source.removeEventListener('open', refresh)
+      source.removeEventListener('event', refreshEvents)
       source.close()
     }
   }, [queryClient])
