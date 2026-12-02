@@ -46,12 +46,12 @@ describe('formatAge', () => {
 })
 
 describe('formatDisplayTime', () => {
-  it('renders the Vienna clock time', () => {
-    expect(formatDisplayTime('2026-11-18T16:58:30Z')).toBe('17:58:30 Vienna')
+  it('uses the official winter zone name', () => {
+    expect(formatDisplayTime('2026-11-18T16:58:30Z')).toBe('17:58:30 CET')
   })
 
-  it('handles summer time through the IANA zone', () => {
-    expect(formatDisplayTime('2026-07-18T16:58:30Z')).toBe('18:58:30 Vienna')
+  it('uses the summer zone name through the IANA zone', () => {
+    expect(formatDisplayTime('2026-07-18T16:58:30Z')).toBe('18:58:30 CEST')
   })
 
   it('returns invalid input unchanged', () => {

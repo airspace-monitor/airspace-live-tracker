@@ -53,7 +53,7 @@ describe('EventsPanel', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('warn')).toBeInTheDocument()
     expect(screen.getByText('collector gap')).toBeInTheDocument()
-    expect(screen.getByText('17:58:30 Vienna')).toBeInTheDocument()
+    expect(screen.getByText('17:58:30 CET')).toBeInTheDocument()
   })
 
   it('explains a squawk number on hover', () => {

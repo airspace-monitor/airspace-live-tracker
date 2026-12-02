@@ -1,4 +1,4 @@
-import { DISPLAY_TIME_ZONE, DISPLAY_TIME_ZONE_LABEL } from './config'
+import { DISPLAY_TIME_ZONE } from './config'
 
 const countFormat = new Intl.NumberFormat('en-GB')
 const viennaTimeFormat = new Intl.DateTimeFormat('en-GB', {
@@ -7,6 +7,10 @@ const viennaTimeFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
   second: '2-digit',
   hour12: false,
+})
+const viennaZoneFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: DISPLAY_TIME_ZONE,
+  timeZoneName: 'short',
 })
 
 export function formatCount(value: number): string {
@@ -29,11 +33,15 @@ export function formatAge(seconds: number | null): string {
   return `${Math.round(minutes / 60)} h ago`
 }
 
-/** "18:58:30 Vienna"; storage remains UTC, but people read Vienna wall-clock time. */
+/** "18:58:30 CEST"; storage remains UTC, but people read Vienna wall-clock time. */
 export function formatDisplayTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  return `${viennaTimeFormat.format(date)} ${DISPLAY_TIME_ZONE_LABEL}`
+  const zone =
+    viennaZoneFormat
+      .formatToParts(date)
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'CET'
+  return `${viennaTimeFormat.format(date)} ${zone}`
 }
 
 export function formatEventKind(kind: string): string {
