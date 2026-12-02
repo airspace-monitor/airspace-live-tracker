@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** A clock that re-renders every `intervalMs`; used for the snapshot-age label. */
-export function useNow(intervalMs = 10_000): number {
+export function useNow(intervalMs = 1_000): number {
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
