@@ -5,8 +5,10 @@ import {
   formatEventKind,
   formatFeet,
   formatKnots,
+  formatSnapshotCountdown,
   formatUtcTime,
   formatVerticalRate,
+  nextSnapshotInSeconds,
   snapshotAgeSeconds,
 } from './format'
 
@@ -42,6 +44,25 @@ describe('formatAge', () => {
 
   it('handles no data', () => {
     expect(formatAge(null)).toBe('no data')
+  })
+})
+
+describe('nextSnapshotInSeconds', () => {
+  const now = Date.parse('2026-11-22T16:08:00Z')
+
+  it('counts down from the latest snapshot and the 90-second cadence', () => {
+    expect(nextSnapshotInSeconds('2026-11-22T16:07:30Z', now, 90)).toBe(60)
+  })
+
+  it('reports due rather than negative when the snapshot is late', () => {
+    expect(nextSnapshotInSeconds('2026-11-22T16:05:00Z', now, 90)).toBe(0)
+    expect(formatSnapshotCountdown(0)).toBe('due')
+  })
+
+  it('handles missing and invalid timestamps', () => {
+    expect(nextSnapshotInSeconds(null, now, 90)).toBeNull()
+    expect(nextSnapshotInSeconds('not-a-date', now, 90)).toBeNull()
+    expect(formatSnapshotCountdown(null)).toBe('no estimate')
   })
 })
 
