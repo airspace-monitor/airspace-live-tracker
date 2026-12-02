@@ -16,6 +16,13 @@ import numpy as np
 import pandas as pd
 
 from ml.eta.baselines import B1Baseline, EtaRow, b1_baseline, last_full_week
+from ml.eta.calibration import (
+    ConformalCalibration,
+    apply_calibration,
+    fit_conformal_calibration,
+    is_coverage_in_target,
+    split_calibration_by_flight,
+)
 
 NUMERIC_FEATURES = [
     "distance_km",
@@ -131,25 +138,25 @@ def _feature_frame(frame: pd.DataFrame) -> pd.DataFrame:
     return frame[columns].copy()
 
 
+def _encode_features(frame: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:
+    """Encode feature columns using fixed training categories (unseen values -> 'unknown')."""
+    encoded = _feature_frame(frame)
+    for column, cats in categories.items():
+        if column not in encoded:
+            continue
+        values = encoded[column].astype(str)
+        encoded[column] = pd.Categorical(
+            values.where(values.isin(cats), "unknown"),
+            categories=cats,
+        )
+    return encoded
+
+
 def _prepare_categories(
     train: pd.DataFrame, test: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    train_features = _feature_frame(train)
-    test_features = _feature_frame(test)
-    for column in CATEGORICAL_FEATURES:
-        if column not in train_features:
-            continue
-        categories = sorted(set(train_features[column].astype(str)) | {"unknown"})
-        train_features[column] = pd.Categorical(
-            train_features[column].astype(str), categories=categories
-        )
-        # Never derive category values from the test split. Unseen test values become "unknown".
-        test_values = test_features[column].astype(str)
-        test_features[column] = pd.Categorical(
-            test_values.where(test_values.isin(categories), "unknown"),
-            categories=categories,
-        )
-    return train_features, test_features
+    categories = _categories(train)
+    return _encode_features(train, categories), _encode_features(test, categories)
 
 
 def _categories(train: pd.DataFrame) -> dict[str, list[str]]:
@@ -168,6 +175,8 @@ def evaluate_predictions(
     p10: np.ndarray,
     p50: np.ndarray,
     p90: np.ndarray,
+    raw_p10: np.ndarray | None = None,
+    raw_p90: np.ndarray | None = None,
 ) -> dict[str, object]:
     """Evaluate quantile predictions against B0/B1 on the same test rows."""
     actual = test[TARGET].to_numpy(dtype=float)
@@ -175,16 +184,27 @@ def evaluate_predictions(
     if n == 0:
         raise ValueError("test set is empty")
 
+    raw_lo = p10 if raw_p10 is None else np.asarray(raw_p10, dtype=float)
+    raw_hi = p90 if raw_p90 is None else np.asarray(raw_p90, dtype=float)
+
     b0_errors: list[float] = []
     b1_errors: list[float] = []
     model_on_b1_errors: list[float] = []
     model_by_band: dict[str, list[float]] = defaultdict(list)
     b1_by_band: dict[str, list[float]] = defaultdict(list)
+    covered_by_band: dict[str, list[bool]] = defaultdict(list)
+    raw_covered_by_band: dict[str, list[bool]] = defaultdict(list)
+    width_by_band: dict[str, list[float]] = defaultdict(list)
     baseline: B1Baseline = b1_baseline(_eta_rows(train))
     test_rows = _eta_rows(test)
-    for row, actual_value, predicted in zip(test_rows, actual, p50, strict=True):
+    for row, actual_value, lo, predicted, hi, r_lo, r_hi in zip(
+        test_rows, actual, p10, p50, p90, raw_lo, raw_hi, strict=True
+    ):
         absolute = abs(predicted - actual_value)
         model_by_band[row.band].append(absolute)
+        covered_by_band[row.band].append(bool(lo <= actual_value <= hi))
+        raw_covered_by_band[row.band].append(bool(r_lo <= actual_value <= r_hi))
+        width_by_band[row.band].append(float(hi - lo))
         if row.b0 is not None:
             b0_errors.append(abs(row.b0 - actual_value))
         b1 = baseline.predict(row)
@@ -195,13 +215,19 @@ def evaluate_predictions(
             b1_by_band[row.band].append(error)
 
     model_abs = np.abs(p50 - actual)
-    coverage = np.mean((p10 <= actual) & (actual <= p90))
+    coverage = float(np.mean((p10 <= actual) & (actual <= p90)))
+    raw_coverage = float(np.mean((raw_lo <= actual) & (actual <= raw_hi)))
+    mean_width_min = float(np.mean(p90 - p10) / 60)
+    raw_mean_width_min = float(np.mean(raw_hi - raw_lo) / 60)
     bands: dict[str, dict[str, object]] = {}
     for band, errors in model_by_band.items():
         bands[band] = {
             "n": len(errors),
             "model_mae_min": float(np.mean(errors) / 60),
             "b1_mae_min": float(np.mean(b1_by_band[band]) / 60) if b1_by_band.get(band) else None,
+            "coverage_p10_p90": float(np.mean(covered_by_band[band])),
+            "raw_coverage_p10_p90": float(np.mean(raw_covered_by_band[band])),
+            "mean_interval_width_min": float(np.mean(width_by_band[band]) / 60),
         }
 
     return {
@@ -212,7 +238,10 @@ def evaluate_predictions(
         "model_mae_min_b1_rows": float(np.mean(model_on_b1_errors) / 60)
         if model_on_b1_errors
         else None,
-        "coverage_p10_p90": float(coverage),
+        "coverage_p10_p90": coverage,
+        "raw_coverage_p10_p90": raw_coverage,
+        "mean_interval_width_min": mean_width_min,
+        "raw_mean_interval_width_min": raw_mean_width_min,
         "b0_n": len(b0_errors),
         "b0_mae_min": None if not b0_errors else float(np.mean(b0_errors) / 60),
         "b1_n": len(b1_errors),
@@ -255,12 +284,12 @@ def train_and_evaluate(
 
     import lightgbm as lgb
 
-    x_train, x_test = _prepare_categories(train, test)
+    categories = _categories(train)
+    x_train = _encode_features(train, categories)
+    x_test = _encode_features(test, categories)
     categorical = [column for column in CATEGORICAL_FEATURES if column in x_train]
     y_train = train[TARGET].to_numpy(dtype=float)
 
-    predictions: dict[float, np.ndarray] = {}
-    models: dict[float, object] = {}
     params = {
         "objective": "quantile",
         "n_estimators": 500,
@@ -273,16 +302,62 @@ def train_and_evaluate(
         "random_state": 42,
         "verbosity": -1,
     }
-    for quantile in (0.1, 0.5, 0.9):
-        model = lgb.LGBMRegressor(alpha=quantile, **params)
-        model.fit(x_train, y_train, categorical_feature=categorical)
-        predictions[quantile] = model.predict(x_test)
-        models[quantile] = model
 
-    p10 = predictions[0.1]
-    p50 = np.maximum(predictions[0.5], p10)
-    p90 = np.maximum(predictions[0.9], p50)
-    metrics = evaluate_predictions(train=train, test=test, p10=p10, p50=p50, p90=p90)
+    # Train p50 on 100% of the training window so point MAE loses no data.
+    model_p50 = lgb.LGBMRegressor(alpha=0.5, **params)
+    model_p50.fit(x_train, y_train, categorical_feature=categorical)
+    raw_p50 = np.asarray(model_p50.predict(x_test), dtype=float)
+
+    # Split CQR: fit p10/p90 on the chronological proper-train prefix and calibrate conformal
+    # shifts on the most recent pre-holdout flights (zero flight leakage, shared categories).
+    proper_train, cal_frame = split_calibration_by_flight(train)
+    if cal_frame is not None:
+        x_proper = _encode_features(proper_train, categories)
+        y_proper = proper_train[TARGET].to_numpy(dtype=float)
+        x_cal = _encode_features(cal_frame, categories)
+        y_cal = cal_frame[TARGET].to_numpy(dtype=float)
+    else:
+        x_proper = x_train
+        y_proper = y_train
+        x_cal = None
+        y_cal = None
+
+    model_p10 = lgb.LGBMRegressor(alpha=0.1, **params)
+    model_p10.fit(x_proper, y_proper, categorical_feature=categorical)
+    model_p90 = lgb.LGBMRegressor(alpha=0.9, **params)
+    model_p90.fit(x_proper, y_proper, categorical_feature=categorical)
+
+    if cal_frame is not None and x_cal is not None and y_cal is not None:
+        calibration = fit_conformal_calibration(
+            actual=y_cal,
+            p10=np.asarray(model_p10.predict(x_cal), dtype=float),
+            p90=np.asarray(model_p90.predict(x_cal), dtype=float),
+            bands=cal_frame["distance_band"].astype(str).tolist(),
+            calibration_flights=int(cal_frame["flight_id"].nunique()),
+        )
+    else:
+        calibration = ConformalCalibration.uncalibrated()
+
+    models: dict[float, object] = {0.1: model_p10, 0.5: model_p50, 0.9: model_p90}
+    raw_p10 = np.asarray(model_p10.predict(x_test), dtype=float)
+    raw_p90 = np.asarray(model_p90.predict(x_test), dtype=float)
+    test_bands = test["distance_band"].astype(str).tolist()
+    raw_lo, p50, raw_hi = apply_calibration(
+        p10=raw_p10, p50=raw_p50, p90=raw_p90, bands=test_bands, calibration=None
+    )
+    p10, p50, p90 = apply_calibration(
+        p10=raw_p10, p50=raw_p50, p90=raw_p90, bands=test_bands, calibration=calibration
+    )
+
+    metrics = evaluate_predictions(
+        train=train,
+        test=test,
+        p10=p10,
+        p50=p50,
+        p90=p90,
+        raw_p10=raw_lo,
+        raw_p90=raw_hi,
+    )
     metrics["beats_b1"] = should_promote(
         challenger_mae=float(metrics["model_mae_min_b1_rows"])
         if isinstance(metrics["model_mae_min_b1_rows"], float)
@@ -300,6 +375,11 @@ def train_and_evaluate(
             "holdout_start": holdout_start.isoformat(),
             "holdout_end": None if holdout_end is None else holdout_end.isoformat(),
             "features": [column for column in FEATURES if column in x_train],
+            "calibration": calibration.to_dict(),
+            "interval_calibrated": bool(
+                calibration.method != "uncalibrated"
+                and is_coverage_in_target(float(metrics["coverage_p10_p90"]))
+            ),
             "model_version": f"eta@local-{datetime.now(UTC):%Y%m%dT%H%M%SZ}",
         }
     )
@@ -314,7 +394,10 @@ def train_and_evaluate(
         json.dumps(metrics["features"], indent=2), encoding="utf-8"
     )
     (output_dir / "categories.json").write_text(
-        json.dumps(_categories(train), indent=2, sort_keys=True), encoding="utf-8"
+        json.dumps(categories, indent=2, sort_keys=True), encoding="utf-8"
+    )
+    (output_dir / "calibration.json").write_text(
+        json.dumps(calibration.to_dict(), indent=2, sort_keys=True), encoding="utf-8"
     )
     return metrics
 

@@ -2,13 +2,14 @@
 
 Weekly Sunday 03:00 run:
 1. extract labelled arrivals to a temporary CSV with the safe per-day extractor;
-2. train/evaluate the LightGBM p10/p50/p90 quantiles;
-3. log the run and model artifact to MLflow;
-4. write the public `ops.model_runs` row and set the `challenger` alias.
+2. train/evaluate LightGBM p10/p50/p90 quantiles with split CQR interval calibration;
+3. log the run and model artifacts (`calibration.json` included) to MLflow;
+4. evaluate the current champion on the same hold-out window, write `ops.model_runs`, set the
+   `challenger` alias, and move `champion` only when the challenger beats both B1 and the
+   champion on that hold-out.
 
-Promotion is deliberately conservative: the `champion` alias only moves when the challenger beats
-both B1 and the current champion on the same hold-out. Serving promotion itself remains a manual
-deploy step because the stream-worker reads the host model directory.
+The stream-worker prefers `models:/eta@champion` and reloads it every 10 minutes, so a promoted
+champion is picked up automatically without a manual copy.
 """
 
 import json
@@ -19,6 +20,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
+import numpy as np
+import pandas as pd
 import psycopg
 from dagster import (
     Config,
@@ -33,7 +36,14 @@ from dagster import (
 
 from airspace_common.settings import JobsSettings
 from ml.eta.baselines import last_full_week
-from ml.eta.train import prepare_frame, should_promote, train_and_evaluate
+from ml.eta.predictor import EtaModel, load_mlflow_champion, load_model
+from ml.eta.train import (
+    TARGET,
+    prepare_frame,
+    should_promote,
+    split_by_flight,
+    train_and_evaluate,
+)
 from orchestrator.job_runs import recorded_run
 
 log = logging.getLogger(__name__)
@@ -50,6 +60,32 @@ def training_window(tick: datetime) -> tuple[datetime, datetime]:
     return end - LOOKBACK, end
 
 
+def evaluate_model_mae_min(model: EtaModel, test_frame: pd.DataFrame) -> float:
+    """Compute a model's p50 MAE in minutes on a specific hold-out DataFrame."""
+    _, p50, _ = model.predict_frame(test_frame)
+    actual = test_frame[TARGET].to_numpy(dtype=float)
+    return float(np.mean(np.abs(p50 - actual)) / 60.0)
+
+
+def _same_holdout_champion_mae(
+    test_frame: pd.DataFrame,
+    *,
+    tracking_uri: str,
+    fallback_dir: Path | None = None,
+) -> float | None:
+    """Score the active champion artifact on the exact same hold-out split (docs/06-ml.md)."""
+    champion = load_mlflow_champion(tracking_uri, MODEL_NAME)
+    if champion is None and fallback_dir is not None:
+        champion = load_model(fallback_dir)
+    if champion is None:
+        return None
+    try:
+        return evaluate_model_mae_min(champion, test_frame)
+    except Exception:
+        log.warning("failed to evaluate champion on the current hold-out", exc_info=True)
+        return None
+
+
 def run_training(
     conn: psycopg.Connection,
     *,
@@ -58,8 +94,6 @@ def run_training(
     db_url: str,
 ) -> dict[str, object]:
     """Extract, train and log one weekly challenger; returns its metrics."""
-    import pandas as pd
-
     start, end = training_window(tick)
     holdout_start, holdout_end = last_full_week(tick)
     csv_path = Path("/tmp/eta_features.csv")
@@ -78,6 +112,7 @@ def run_training(
         env=env,
     )
     frame = prepare_frame(pd.read_csv(csv_path))
+    _, test_frame = split_by_flight(frame, holdout_start, holdout_end)
     metrics = train_and_evaluate(
         frame,
         holdout_start=holdout_start,
@@ -88,7 +123,12 @@ def run_training(
     promoted = False
     run_id = f"local-{metrics['model_version']}"
     try:
-        run_id, promoted = _log_mlflow(metrics, output_dir, _champion_mae(conn))
+        run_id, promoted = _log_mlflow(
+            metrics,
+            output_dir,
+            test_frame=test_frame,
+            db_champion_mae=_champion_mae(conn),
+        )
     except Exception:
         log.warning("MLflow logging failed; keeping the local model run", exc_info=True)
     _record_model_run(conn, metrics, run_id=run_id, promoted=promoted)
@@ -96,7 +136,7 @@ def run_training(
 
 
 def _champion_mae(conn: psycopg.Connection) -> float | None:
-    """The best promoted run already recorded in the public model-run table."""
+    """Fallback baseline from ops.model_runs when no champion artifact can be loaded."""
     row = conn.execute(
         """
         SELECT min((metrics->>'model_mae_min')::double precision)
@@ -109,53 +149,68 @@ def _champion_mae(conn: psycopg.Connection) -> float | None:
 
 
 def _log_mlflow(
-    metrics: dict[str, object], output_dir: Path, champion_mae: float | None
+    metrics: dict[str, object],
+    output_dir: Path,
+    *,
+    test_frame: pd.DataFrame,
+    db_champion_mae: float | None,
 ) -> tuple[str, bool]:
     """Log the run/artifact and move the champion alias only if the promotion rule passes."""
     import mlflow
     from mlflow.tracking import MlflowClient
 
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+    fallback_env = os.environ.get("ETA_MODEL_DIR")
+    fallback_dir = Path(fallback_env) if fallback_env else None
+    same_holdout_mae = _same_holdout_champion_mae(
+        test_frame, tracking_uri=tracking_uri, fallback_dir=fallback_dir
+    )
+    champion_mae = same_holdout_mae if same_holdout_mae is not None else db_champion_mae
+
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(EXPERIMENT)
     with mlflow.start_run(run_name=str(metrics["model_version"])) as run:
+        calibration = metrics.get("calibration")
+        cal_method = (
+            calibration.get("method", "uncalibrated")
+            if isinstance(calibration, dict)
+            else "uncalibrated"
+        )
         mlflow.log_params(
             {
                 "holdout_start": metrics["holdout_start"],
                 "holdout_end": metrics["holdout_end"],
                 "train_rows": metrics["train_rows"],
                 "test_rows": metrics["test_rows"],
+                "calibration_method": cal_method,
+                "champion_eval_mode": (
+                    "same_holdout" if same_holdout_mae is not None else "historical_fallback"
+                ),
             }
         )
-        mlflow.log_metrics(
-            {
-                key: float(value)
-                for key, value in metrics.items()
-                if isinstance(value, (int, float))
-                and key in {"model_mae_min", "coverage_p10_p90", "b0_mae_min", "b1_mae_min"}
+        logged_metrics = {
+            key: float(value)
+            for key, value in metrics.items()
+            if isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and key
+            in {
+                "model_mae_min",
+                "coverage_p10_p90",
+                "raw_coverage_p10_p90",
+                "mean_interval_width_min",
+                "b0_mae_min",
+                "b1_mae_min",
             }
-        )
+        }
+        if champion_mae is not None:
+            logged_metrics["champion_mae_min"] = champion_mae
+        mlflow.log_metrics(logged_metrics)
         mlflow.log_artifacts(str(output_dir), artifact_path="model")
 
         client = MlflowClient()
         version = mlflow.register_model(f"runs:/{run.info.run_id}/model", MODEL_NAME).version
         client.set_registered_model_alias(MODEL_NAME, "challenger", version)
-        mlflow_champion_mae: float | None = None
-        try:
-            champion = client.get_model_version_by_alias(MODEL_NAME, "champion")
-            source = champion.source
-            if source.startswith("runs:/"):
-                mlflow_champion_mae = float(
-                    client.get_run(source.split("/")[1]).data.metrics["model_mae_min"]
-                )
-        except Exception:
-            mlflow_champion_mae = None
-        if mlflow_champion_mae is not None:
-            champion_mae = (
-                mlflow_champion_mae
-                if champion_mae is None
-                else min(champion_mae, mlflow_champion_mae)
-            )
         promoted = should_promote(
             challenger_mae=float(metrics["model_mae_min"]),
             champion_mae=champion_mae,
@@ -193,6 +248,9 @@ def _record_model_run(
                 {
                     "model_mae_min": metrics["model_mae_min"],
                     "coverage_p10_p90": metrics["coverage_p10_p90"],
+                    "raw_coverage_p10_p90": metrics.get("raw_coverage_p10_p90"),
+                    "mean_interval_width_min": metrics.get("mean_interval_width_min"),
+                    "interval_calibrated": metrics.get("interval_calibrated", False),
                     "train_rows": metrics["train_rows"],
                     "test_rows": metrics["test_rows"],
                 }

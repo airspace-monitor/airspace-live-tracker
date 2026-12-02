@@ -12,6 +12,14 @@ from pathlib import Path
 from typing import Any
 
 import lightgbm as lgb
+import numpy as np
+import pandas as pd
+
+from ml.eta.calibration import (
+    ConformalCalibration,
+    apply_calibration,
+    apply_calibration_scalar,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +61,7 @@ class EtaPrediction:
 
 
 class EtaModel:
-    """Three quantile boosters plus the categorical encoding they were trained with."""
+    """Three quantile boosters plus the categorical encoding and optional CQR calibration."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -64,6 +72,13 @@ class EtaModel:
         metrics_path = directory / "metrics.json"
         metrics = json.loads(metrics_path.read_text()) if metrics_path.exists() else {}
         self.model_version = str(metrics.get("model_version", "eta@local"))
+        self.interval_calibrated = bool(metrics.get("interval_calibrated", False))
+        calibration_path = directory / "calibration.json"
+        self.calibration: ConformalCalibration | None = (
+            ConformalCalibration.from_dict(json.loads(calibration_path.read_text()))
+            if calibration_path.exists()
+            else None
+        )
         self._boosters = {
             quantile: lgb.Booster(model_file=str(directory / f"eta_p{quantile}.txt"))
             for quantile in (10, 50, 90)
@@ -86,13 +101,17 @@ class EtaModel:
 
     def predict(self, row: EtaInput) -> EtaPrediction:
         values = self._row(row)
-        seconds = {
-            quantile: max(0.0, float(booster.predict([values])[0]))
+        raw = {
+            quantile: float(booster.predict([values])[0])
             for quantile, booster in self._boosters.items()
         }
-        p10 = min(seconds[10], seconds[50], seconds[90])
-        p50 = sorted(seconds.values())[1]
-        p90 = max(seconds.values())
+        p10, p50, p90 = apply_calibration_scalar(
+            p10=raw[10],
+            p50=raw[50],
+            p90=raw[90],
+            band=row.distance_band,
+            calibration=self.calibration,
+        )
         return EtaPrediction(
             flight_id=row.flight_id,
             icao24=row.icao24,
@@ -103,6 +122,42 @@ class EtaModel:
             eta_p90=row.snapshot_time + timedelta(seconds=p90),
             distance_km=row.distance_km,
             model_version=self.model_version,
+        )
+
+    def predict_frame(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Score a prepared feature DataFrame (e.g. a hold-out test split) in batch."""
+        matrix = np.empty((len(frame), len(self.features)), dtype=float)
+        for col_idx, feature in enumerate(self.features):
+            if feature in self.categories:
+                encoded = self.categories[feature]
+                index = {label: float(i) for i, label in enumerate(encoded)}
+                fallback = index.get("unknown", 0.0)
+                if feature in frame:
+                    values = frame[feature].fillna("unknown").astype(str)
+                    matrix[:, col_idx] = [index.get(v, fallback) for v in values]
+                else:
+                    matrix[:, col_idx] = fallback
+            elif feature in frame:
+                matrix[:, col_idx] = pd.to_numeric(frame[feature], errors="coerce").to_numpy(
+                    dtype=float
+                )
+            else:
+                matrix[:, col_idx] = np.nan
+
+        raw_p10 = np.asarray(self._boosters[10].predict(matrix), dtype=float)
+        raw_p50 = np.asarray(self._boosters[50].predict(matrix), dtype=float)
+        raw_p90 = np.asarray(self._boosters[90].predict(matrix), dtype=float)
+        bands = (
+            frame["distance_band"].astype(str).tolist()
+            if "distance_band" in frame
+            else ["unknown"] * len(frame)
+        )
+        return apply_calibration(
+            p10=raw_p10,
+            p50=raw_p50,
+            p90=raw_p90,
+            bands=bands,
+            calibration=self.calibration,
         )
 
 

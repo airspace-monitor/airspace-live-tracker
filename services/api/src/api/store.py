@@ -135,9 +135,11 @@ LEFT JOIN LATERAL (
   SELECT vertical_rate_ms
   FROM raw.state_vectors
   WHERE icao24 = p.icao24
+    AND snapshot_time >= now() - interval '15 minutes'
   ORDER BY snapshot_time DESC
   LIMIT 1
 ) s ON true
+WHERE f.arrived_at IS NULL
 UNION ALL
 SELECT f.icao24, f.callsign, f.dep_icao, NULL, f.arrived_at, NULL,
        NULL, f.arrived_at, s.vertical_rate_ms
@@ -146,12 +148,13 @@ LEFT JOIN LATERAL (
   SELECT vertical_rate_ms
   FROM raw.state_vectors
   WHERE icao24 = f.icao24
+    AND snapshot_time >= now() - interval '15 minutes'
   ORDER BY snapshot_time DESC
   LIMIT 1
 ) s ON true
 WHERE f.arr_icao = %s
   AND f.arrived_at >= now() - interval '10 minutes'
-ORDER BY eta_p50 NULLS LAST
+ORDER BY (arrived_at IS NOT NULL), eta_p50 NULLS LAST
 """
 
 _LATEST_ANOMALY_BUCKET_SQL = "SELECT max(bucket) FROM ml.anomalies"
