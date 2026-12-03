@@ -1,6 +1,6 @@
 /**
- * Panel order follows docs/08-frontend.md. Events is the default because it is the
- * only panel with real data today; switch to Briefing once M5 lands.
+ * Panel order follows docs/08-frontend.md. Events remains the default so the initial view
+ * always shows live operational activity even before an LLM API key is configured.
  */
 export const TABS = [
   { id: 'briefing', label: 'Briefing' },

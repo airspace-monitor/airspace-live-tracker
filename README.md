@@ -10,7 +10,7 @@ A live world map of aircraft, with predictions and an AI assistant on top. We co
 2. **Process:** a cloud server, running the services as Kubernetes workloads on k3s, stores the positions, works out flights, spots unusual traffic and predicts arrivals.
 3. **Show:** a website with the live map, an arrival board, an alert feed, an AI summary and an AI chat.
 
-**Stack:** Python, FastAPI, PostgreSQL with TimescaleDB and PostGIS, Dagster, MLflow, LightGBM, Grafana, Claude, React, MapLibre, deck.gl, Docker, Kubernetes (k3s), GitHub Actions.
+**Stack:** Python, FastAPI, PostgreSQL with TimescaleDB and PostGIS, Dagster, MLflow, LightGBM, Grafana, OpenAI-compatible LLM (Groq), React, MapLibre, deck.gl, Docker, Kubernetes (k3s), GitHub Actions.
 
 ## What we're building
 
@@ -41,7 +41,7 @@ A live world map of aircraft, with predictions and an AI assistant on top. We co
 
 ## Status
 
-Week 0 of 8. The collector has been running since 2026-10-29, on a Raspberry Pi around the clock since 2026-11-07, and the database is up on the cloud server. The [task list](docs/11-tasks.md) shows what exists and what is left.
+Weeks 6–7 of 8. The collector has been running since 2026-10-29 (24/7 on a Raspberry Pi since 2026-11-07), and the full platform — k3s, TimescaleDB, carbon-aware operations, live map, anomaly detection, CQR-calibrated ETA, destination estimates, and the M5 LLM briefing & chat layer — is built. Remaining work is final polish, demo video, and report ([task list](docs/11-tasks.md)).
 
 ## Documentation
 

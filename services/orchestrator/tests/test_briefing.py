@@ -12,6 +12,15 @@ def test_window_for_tick_returns_previous_30_min_window() -> None:
     )
 
 
+def test_window_for_tick_runs_hourly_in_eco_mode() -> None:
+    # :31 is skipped in eco mode; :01 runs over the full preceding 60 minutes (ADR-0006).
+    assert window_for_tick(datetime(2026, 12, 3, 14, 31, tzinfo=UTC), mode="eco") is None
+    assert window_for_tick(datetime(2026, 12, 3, 15, 1, tzinfo=UTC), mode="eco") == (
+        datetime(2026, 12, 3, 14, 0, tzinfo=UTC),
+        datetime(2026, 12, 3, 15, 0, tzinfo=UTC),
+    )
+
+
 def test_run_briefing_extracts_generates_and_upserts(monkeypatch) -> None:
     facts = {
         "window": "2026-12-03T14:00Z/14:30Z",

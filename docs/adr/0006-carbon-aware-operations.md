@@ -1,6 +1,6 @@
 # ADR-0006 · Carbon-aware operations with a simulated signal
 
-**Status:** proposed · 2026-11-23 · builds on [ADR-0005](0005-single-node-k3s.md) and [D15](../11-tasks.md#decided-while-building)
+**Status:** accepted · 2026-12-03 (proposed 2026-11-23; reviewed by Alek) · builds on [ADR-0005](0005-single-node-k3s.md) and [D15](../11-tasks.md#decided-while-building)
 
 ## Context
 - The course feedback asked how the dynamic carbon-aware behaviour will be demonstrated, and the course grades automatic reactions to a simulated carbon signal while the system keeps its SLOs, with emissions measured (CodeCarbon is the named tool).

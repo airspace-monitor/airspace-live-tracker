@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { useArrivals } from '../../api/queries'
 import type { ArrivalPhase } from '../../api/types'
-import { formatDisplayTime } from '../../lib/format'
+import { formatDisplayTime, formatTimeRange } from '../../lib/format'
 
 const AIRPORTS = [
   { icao: 'LOWW', label: 'VIE' },
@@ -17,7 +17,11 @@ const PHASE_LABEL: Record<ArrivalPhase, string> = {
   cruise: 'cruise',
 }
 
-export function ArrivalsPanel() {
+interface ArrivalsPanelProps {
+  onSelectAircraft?: (icao24: string) => void
+}
+
+export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
   const [airport, setAirport] = useState<string>('LOWW')
   const { data, isPending, isError } = useArrivals(airport)
 
@@ -26,8 +30,8 @@ export function ArrivalsPanel() {
       <p className="font-mono text-[9px] uppercase tracking-wider text-muted">Arrivals</p>
       <h2 className="mt-0.5 text-sm font-semibold">Arrival board</h2>
       <p className="mt-1 text-[11px] leading-snug text-muted">
-        Estimated touchdown for inbound flights. The time is a p50 estimate; it is not a
-        safety-of-flight time.
+        Estimated touchdown (p50 with p10–p90 range) for inbound flights; not a safety-of-flight
+        time.
       </p>
 
       <div className="mt-3 flex gap-1" aria-label="Airports">
@@ -50,7 +54,7 @@ export function ArrivalsPanel() {
 
       <div className="mt-3 flex items-center justify-between border-t border-border pt-2 font-mono text-[10px] uppercase tracking-wider text-muted">
         <span>callsign · from</span>
-        <span>eta · distance</span>
+        <span>eta (p10–p90) · dist</span>
       </div>
 
       {isPending ? <p className="py-3 text-center text-xs text-muted">Loading arrivals…</p> : null}
@@ -62,24 +66,48 @@ export function ArrivalsPanel() {
       ) : null}
 
       <ul className="mt-1 divide-y divide-border/70">
-        {data?.flights.map((flight) => (
-          <li key={`${flight.icao24}-${flight.eta_p50}`} className="flex items-center gap-2 py-2">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-xs text-text">
-                {flight.callsign ?? flight.icao24.toUpperCase()}
+        {data?.flights.map((flight) => {
+          const label = flight.callsign ?? flight.icao24.toUpperCase()
+          const range =
+            flight.eta_p10 && flight.eta_p90
+              ? formatTimeRange(flight.eta_p10, flight.eta_p90)
+              : null
+          const rowContent = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-xs text-text">{label}</span>
+                <span className="block truncate font-mono text-[10px] text-muted">
+                  {flight.dep_icao ?? '—'} · {PHASE_LABEL[flight.phase]}
+                </span>
               </span>
-              <span className="block truncate font-mono text-[10px] text-muted">
-                {flight.dep_icao ?? '—'} · {PHASE_LABEL[flight.phase]}
+              <span className="text-right">
+                <span className="block font-mono text-xs text-text">
+                  {formatDisplayTime(flight.eta_p50)}
+                </span>
+                <span className="block font-mono text-[10px] text-muted">
+                  {range ? `${range} · ` : ''}
+                  {Math.round(flight.distance_km)} km
+                </span>
               </span>
-            </span>
-            <span className="text-right">
-              <span className="block font-mono text-xs text-text">{formatDisplayTime(flight.eta_p50)}</span>
-              <span className="block font-mono text-[10px] text-muted">
-                {Math.round(flight.distance_km)} km
-              </span>
-            </span>
-          </li>
-        ))}
+            </>
+          )
+          return (
+            <li key={`${flight.icao24}-${flight.eta_p50}`}>
+              {onSelectAircraft ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectAircraft(flight.icao24)}
+                  aria-label={`Select aircraft ${label}`}
+                  className="flex w-full items-center gap-2 py-2 text-left transition-colors hover:bg-border/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {rowContent}
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 py-2">{rowContent}</div>
+              )}
+            </li>
+          )
+        })}
       </ul>
 
       {data ? (

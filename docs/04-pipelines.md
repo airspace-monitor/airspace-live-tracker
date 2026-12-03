@@ -143,7 +143,7 @@ Each run is measured with CodeCarbon in process mode (MK.5, [ADR-0006](adr/0006-
 | `baseline_recompute` | daily 02:00, deferrable by 12 h ¹ | 28 days before today 00:00 | `agg.traffic_h3_15m`, `agg.coverage_15m` | `agg.baseline_h3_how` |
 | `flight_labels_merge` | daily 08:00 | yesterday | `raw.opensky_flights`, `core.flights` | `core.flights` |
 | `routes_refresh` | daily 08:30, deferrable by 12 h ¹ | 28 days before today 00:00 | `raw.opensky_flights` | `ref.callsign_routes` |
-| `llm_briefing` | every 30 min at :01, :31 | the 30 min that just ended | facts queries ([07](07-llm.md)) | `llm.briefings` |
+| `llm_briefing` | every 30 min at :01, :31 (every 60 min at :01 in eco mode) | the 30 min (or 60 min in eco mode) that just ended | facts queries ([07](07-llm.md)) | `llm.briefings` |
 | `collector_gap_check` | every 5 min | last 2 h | `ops.ingest_batches` | `core.events` |
 | `carbon_readings_record` | every 5 min | the 5 min ending at the tick | carbon-signal ([05](05-api-contract.md#carbon-signal-cluster-internal)) | `ops.carbon_readings` |
 | `dq_checks` | hourly at :20 (every 3 h in eco mode) | last hour (3 h in eco mode) | `raw`, `ops` | `ops.dq_results`, `core.events` |

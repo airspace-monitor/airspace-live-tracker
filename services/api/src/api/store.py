@@ -450,9 +450,11 @@ class PgStore:
             rows = conn.execute(_ANOMALIES_SQL, (bucket,)).fetchall()
         if not rows:
             return None
+        cold_count = sum(1 for row in rows if str(row[6]) == "cold_start")
+        baseline_kind = "cold_start" if cold_count > len(rows) / 2 else "hour_of_week"
         return AnomalyBucket(
             bucket=bucket,
-            baseline_kind=str(rows[0][6]),
+            baseline_kind=baseline_kind,
             cells=tuple(
                 AnomalyCell(
                     h3=format(int(row[0]), "x").zfill(15),

@@ -1,6 +1,12 @@
 import { useAircraft } from '../api/queries'
 import type { Aircraft } from '../lib/aircraft'
-import { formatFeet, formatKnots, formatDisplayTime, formatVerticalRate } from '../lib/format'
+import {
+  formatDisplayTime,
+  formatFeet,
+  formatKnots,
+  formatTimeRange,
+  formatVerticalRate,
+} from '../lib/format'
 
 interface AircraftCardProps {
   aircraft: Aircraft
@@ -107,10 +113,15 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
         <div>
           <p className="font-mono text-[9px] uppercase tracking-wider text-muted">ETA</p>
           {data?.eta ? (
-            <p className="mt-0.5 font-mono text-[11px] text-text">
-              {formatDisplayTime(data.eta.p50)}{' '}
-              <span className="text-muted">to {data.eta.airport_icao} · estimate</span>
-            </p>
+            <div className="mt-0.5 font-mono text-[11px] text-text">
+              <p>
+                {formatDisplayTime(data.eta.p50)}{' '}
+                <span className="text-muted">to {data.eta.airport_icao}</span>
+              </p>
+              <p className="text-[10px] text-muted">
+                range {formatTimeRange(data.eta.p10, data.eta.p90)} · estimate
+              </p>
+            </div>
           ) : (
             <p className="mt-0.5 text-[11px] text-muted">
               {data ? 'No ETA — not an inbound candidate' : '—'}
