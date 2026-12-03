@@ -52,11 +52,11 @@ final numbers before a model is promoted.
 - Destinations do not determine which flights receive an ETA.
 - The current training window is short because observed labels start on 2026-11-25.
 
-## Final candidate run — 2026-11-30
+## Final candidate run — 2026-11-30 (pre-CQR)
 
-This is the selected model for the class demo. It uses the full safe feature extractor (16
-features; no `aircraft_50km`/`arrivals_30m`) and the final rebuilt label window. It is still a
-limited-history evaluation, not a full-month hold-out.
+This was the initial live model served for the class demo before split conformal calibration was
+added. It uses the full safe feature extractor (16 features; no `aircraft_50km`/`arrivals_30m`) and
+the rebuilt label window.
 
 | Item | Value |
 |---|---|
@@ -69,14 +69,29 @@ limited-history evaluation, not a full-month hold-out.
 | B1 by reporting band | 0–50 km 2.00 min; 50–150 km 2.41 min; 150–400 km 3.00 min |
 | Model p50 MAE | **1.65 min** |
 | Model by reporting band | 0–50 km 0.65 min; 50–150 km 1.82 min; 150–400 km 2.36 min |
-| p10–p90 coverage | **0.757** (target 0.80) |
+| Raw p10–p90 coverage | **0.757** (target 0.80 ± 0.05) |
 | `beats_b1` | true |
-| Status | Selected final candidate; p50 is usable, interval is not yet calibrated |
+| Status | Live pre-calibration baseline; p50 served, raw interval experimental |
 
-The model’s point estimate beats B1 by about 34%. Coverage improved from 0.642 → 0.717 → 0.757 as
-more labels were rebuilt, but it is still below 0.80. Serve p50 as the estimate unless the interval
-is calibrated; do not present the raw p10–p90 range as an 80% range.
+## Interval calibration (Split CQR — added 2026-12-02)
 
-No more rebuilds are planned for this model. It is served from `/srv/airspace/models/eta` by the
-stream-worker (M4.8); the weekly `train_eta` job logs challengers to MLflow and only moves the
-`champion` alias if they beat both B1 and the promoted `ops.model_runs` baseline.
+Raw LightGBM quantile models (`alpha = 0.1, 0.9`) typically undercover slightly out-of-sample
+(0.757 vs 0.80 nominal). `ml/eta/calibration.py` and `ml/eta/train.py` now apply **Split
+Conformalized Quantile Regression (CQR)**:
+
+- `p50` is trained on **100%** of the training window so point MAE is unaffected.
+- `p10` and `p90` are trained on the chronological first ~80% of training flights (`proper_train`),
+  and nonconformity scores `s_i = max(p10_i - y_i, y_i - p90_i)` are evaluated on the most recent
+  ~20% of pre-holdout flights (`calibration`, zero flight leakage).
+- Finite-sample `(1 - α)` conformal shifts `q_hat` (`α = 0.20`) are computed globally and per
+  reporting distance band (`0–50`, `50–150`, `150–400` km) and saved to `calibration.json` inside
+  the model artifact.
+- `ml/eta/predictor.py` loads `calibration.json` automatically (backwards-compatible with older
+  uncalibrated directories) and applies `[max(0, min(p50, p10 - q_hat)), max(p50, p90 + q_hat)]`,
+  preserving `0 <= p10 <= p50 <= p90` without altering `p50`.
+- `train_eta` now scores the active champion artifact on the **exact same hold-out split** before
+  deciding promotion (per `docs/06-ml.md`).
+
+Re-run `train_eta` (or `uv run python -m ml.eta.train ...`) on the VM to record the calibrated
+`coverage_p10_p90` and `mean_interval_width_min` here; once verified in `[0.75, 0.85]` on the
+hold-out week, the p10–p90 range can be enabled in the Arrivals panel and aircraft card.

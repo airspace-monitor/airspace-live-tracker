@@ -49,7 +49,8 @@ COVERAGE_SQL = "SELECT n_global_snapshots FROM agg.coverage_15m WHERE bucket = %
 BASELINE_SQL = """
 SELECT h3_r4, median_density, mad_density, n_weeks
 FROM agg.baseline_h3_how
-WHERE hour_of_week = %s AND h3_r4 = ANY(%s)
+WHERE hour_of_week = %s
+  AND (h3_r4 = ANY(%s) OR median_density >= %s)
 """
 
 COLD_SQL = """
@@ -202,7 +203,8 @@ def _cold_start(
     # Keep weekday/weekend separate, exactly as the baseline definition says.
     split: dict[tuple[int, int], list[float]] = defaultdict(list)
     for h3_r4, dow, density in rows:
-        split[(int(h3_r4), 0 if int(dow) >= 6 else 1)].append(float(density))
+        is_weekend = 1 if int(dow) >= 6 else 0
+        split[(int(h3_r4), is_weekend)].append(float(density))
     weekend = 1 if bucket.isoweekday() >= 6 else 0
     return cold_start_baselines(
         {cell: values for (cell, day_type), values in split.items() if day_type == weekend},
@@ -268,17 +270,17 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
     if coverage is None or int(coverage[0]) < MIN_SNAPSHOTS:
         return 0, 0
 
-    observed = [
-        Observed(int(row[0]), float(row[1]))
-        for row in conn.execute(OBSERVED_SQL, (bucket, MIN_SNAPSHOTS))
-    ]
-    if not observed:
-        return 0, 0
+    observed_by_cell = {
+        int(row[0]): float(row[1]) for row in conn.execute(OBSERVED_SQL, (bucket, MIN_SNAPSHOTS))
+    }
 
     hour_of_week = (bucket.isoweekday() - 1) * 24 + bucket.hour
     baseline_rows = conn.execute(
-        BASELINE_SQL, (hour_of_week, [row.h3_r4 for row in observed])
+        BASELINE_SQL, (hour_of_week, list(observed_by_cell), MIN_MAGNITUDE)
     ).fetchall()
+    if not observed_by_cell and not baseline_rows:
+        return 0, 0
+
     baselines = {
         int(row[0]): Baseline(
             int(row[0]), float(row[1]), float(row[2]), int(row[3]), "hour_of_week"
@@ -286,48 +288,47 @@ def score_bucket(conn: psycopg.Connection, bucket: datetime) -> tuple[int, int]:
         for row in baseline_rows
         if int(row[3]) >= 3
     }
-    missing = [row.h3_r4 for row in observed if row.h3_r4 not in baselines]
+    candidate_cells = set(observed_by_cell) | {int(row[0]) for row in baseline_rows}
+    missing = [cell for cell in candidate_cells if cell not in baselines]
     baselines.update(_cold_start(conn, bucket, missing))
 
-    previous = {
-        (int(row[0]), str(row[1]))
-        for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
-    }
-    previous_persistent = {
-        (int(row[0]), str(row[1]))
-        for row in conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
-        if row[2]
-    }
+    previous_rows = conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
+    previous = {(int(row[0]), str(row[1])) for row in previous_rows}
+    previous_persistent = {(int(row[0]), str(row[1])) for row in previous_rows if row[2]}
+
     flagged: list[Flagged] = []
-    for row in observed:
-        baseline = baselines.get(row.h3_r4)
+    for cell in sorted(candidate_cells):
+        baseline = baselines.get(cell)
         if baseline is None:
             continue
-        z = robust_z(row.density, baseline.median, baseline.mad)
-        if not should_flag(row.density, baseline.median, z):
+        # D18: in a covered bucket, a cell with no traffic row has observed density 0.
+        density = observed_by_cell.get(cell, 0.0)
+        z = robust_z(density, baseline.median, baseline.mad)
+        if not should_flag(density, baseline.median, z):
             continue
+        direction = "high" if z > 0 else "low"
         flagged.append(
             Flagged(
-                h3_r4=row.h3_r4,
-                observed=row.density,
+                h3_r4=cell,
+                observed=density,
                 expected=baseline.median,
                 z=z,
-                direction="high" if z > 0 else "low",
-                persistent=(row.h3_r4, "high" if z > 0 else "low") in previous,
+                direction=direction,
+                persistent=(cell, direction) in previous,
                 baseline_kind=baseline.kind,
             )
         )
 
     current_clusters = cluster_cells(flagged)
-    previous_flags = conn.execute(PREVIOUS_SQL, (bucket - BUCKET,)).fetchall()
     previous_flagged = [
         Flagged(int(row[0]), 0.0, 0.0, float(row[3]), str(row[1]), True, "hour_of_week")
-        for row in previous_flags
+        for row in previous_rows
         if row[2]
     ]
     previous_clusters = cluster_cells(previous_flagged)
 
     with conn.transaction():
+        conn.execute("DELETE FROM ml.anomalies WHERE bucket = %s", (bucket,))
         for row in flagged:
             conn.execute(
                 INSERT_ANOMALY,

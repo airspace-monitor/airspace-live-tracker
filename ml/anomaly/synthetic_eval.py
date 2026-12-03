@@ -1,9 +1,10 @@
-"""Synthetic hold-out evaluation for anomaly v1.
+"""Legacy synthetic calibration helper for anomaly v1.
 
-This simulates observations from the real hour-of-week baseline distribution, injects a
-consecutive two-bucket density increase into a deterministic subset, and scores the same
-robust-z/persistence rule as `orchestrator.anomalies`. It is a calibration check, not a substitute
-for a production hold-out week.
+Superseded for production validation by `ml.anomaly.holdout_eval`, which injects ±30–80%
+1–3 hour perturbations into a real 7-day hold-out week of `agg.traffic_h3_15m` against a
+leak-free 28-day baseline. This helper simulates noise within ±1 MAD around baseline medians
+(so non-injected false positives cannot occur) and is kept only for backwards compatibility
+with early unit tests.
 """
 
 from __future__ import annotations
