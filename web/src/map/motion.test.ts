@@ -74,4 +74,17 @@ describe('updateMotion', () => {
     advanceMotion(states, 4600)
     expect(states).toHaveLength(0)
   })
+
+  it('extrapolates snapshot age using wallNow even when animation clock is smaller', () => {
+    const snapshotTimeMs = Date.parse('2026-12-03T13:30:00Z')
+    const wallNow = snapshotTimeMs + 8_000
+    const animNow = 1_200 // performance.now()-style monotonic ms since page load
+
+    const states = updateMotion([], [{ ...AIRCRAFT, pos_age_s: 2 }], snapshotTimeMs, animNow, wallNow)
+    const [expectedLon, expectedLat] = project(AIRCRAFT.lon, AIRCRAFT.lat, AIRCRAFT.vel_ms, AIRCRAFT.track_deg, 10)
+
+    expect(states[0]?.targetLon).toBeCloseTo(expectedLon, 6)
+    expect(states[0]?.targetLat).toBeCloseTo(expectedLat, 6)
+    expect(states[0]?.baseTime).toBe(animNow)
+  })
 })

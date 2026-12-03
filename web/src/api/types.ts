@@ -95,10 +95,17 @@ export interface ArrivalFlight {
   phase: ArrivalPhase
 }
 
+export interface AirportInfo {
+  name: string
+  iata: string | null
+  country: string | null
+}
+
 export interface Arrivals {
   airport_icao: string
   generated_at: string
   flights: ArrivalFlight[]
+  airports?: Record<string, AirportInfo>
 }
 
 export type AnomalyDirection = 'high' | 'low'
@@ -130,6 +137,7 @@ export interface AircraftDetail {
   flight: AircraftFlight | null
   destination: AircraftDestination | null
   eta: AircraftEta | null
+  airports?: Record<string, AirportInfo>
 }
 
 /** `GET /briefing/latest` (docs/05-api-contract.md). */

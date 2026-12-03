@@ -28,8 +28,16 @@ vi.mock('../api/queries', () => ({
         dep_icao: 'LOWW',
         dep_source: 'opensky',
       },
-      destination: null,
+      destination: {
+        predicted_at: '2026-11-24T12:00:00Z',
+        method: 'route_lookup',
+        candidates: [{ icao: 'LOWG', p: 0.9 }],
+      },
       eta: null,
+      airports: {
+        LOWW: { name: 'Vienna International Airport', iata: 'VIE', country: 'Austria' },
+        LOWG: { name: 'Graz Airport', iata: 'GRZ', country: 'Austria' },
+      },
     },
     isPending: false,
     isError: false,
@@ -59,7 +67,14 @@ describe('AircraftCard', () => {
     expect(screen.getByText('389 kt')).toBeInTheDocument()
     expect(screen.getByText('+984 fpm')).toBeInTheDocument()
     expect(screen.getByText('LOWW')).toBeInTheDocument()
-    expect(screen.getByText('No route history for this callsign')).toBeInTheDocument()
+    expect(screen.getByText('LOWG')).toBeInTheDocument()
+    expect(screen.getByText('No ETA — not an inbound candidate')).toBeInTheDocument()
+
+    fireEvent.mouseEnter(screen.getByText('LOWG'))
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('LOWG · GRZ')
+    expect(tooltip).toHaveTextContent('Graz Airport')
+    expect(tooltip).toHaveTextContent('Austria')
   })
 
   it('closes from the button', () => {

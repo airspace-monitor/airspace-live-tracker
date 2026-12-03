@@ -60,6 +60,20 @@ export function formatTimeRange(startIso: string, endIso: string): string {
   return `${viennaShortTimeFormat.format(start)}–${viennaShortTimeFormat.format(end)}`
 }
 
+/** Relative countdown until an ETA timestamp, e.g. "in 14m" or "in 1h 05m"; null if past. */
+export function formatEtaCountdown(iso: string, nowMs: number): string | null {
+  const target = Date.parse(iso)
+  if (Number.isNaN(target)) return null
+  const diffS = Math.round((target - nowMs) / 1000)
+  if (diffS < 0) return null
+  if (diffS < 60) return '<1m'
+  const minutes = Math.round(diffS / 60)
+  if (minutes < 60) return `in ${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const rem = minutes % 60
+  return `in ${hours}h ${String(rem).padStart(2, '0')}m`
+}
+
 export function formatEventKind(kind: string): string {
   return kind.replaceAll('_', ' ')
 }

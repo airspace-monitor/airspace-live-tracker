@@ -2,7 +2,9 @@ import { useState } from 'react'
 
 import { useArrivals } from '../../api/queries'
 import type { ArrivalPhase } from '../../api/types'
-import { formatDisplayTime, formatTimeRange } from '../../lib/format'
+import { useNow } from '../../hooks/useNow'
+import { formatAirportSubtitle, resolveAirport } from '../../lib/airports'
+import { formatDisplayTime, formatEtaCountdown, formatTimeRange } from '../../lib/format'
 
 const AIRPORTS = [
   { icao: 'LOWW', label: 'VIE' },
@@ -24,6 +26,7 @@ interface ArrivalsPanelProps {
 export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
   const [airport, setAirport] = useState<string>('LOWW')
   const { data, isPending, isError } = useArrivals(airport)
+  const now = useNow(15_000)
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
@@ -35,21 +38,25 @@ export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
       </p>
 
       <div className="mt-3 flex gap-1" aria-label="Airports">
-        {AIRPORTS.map((item) => (
-          <button
-            key={item.icao}
-            type="button"
-            onClick={() => setAirport(item.icao)}
-            aria-pressed={airport === item.icao}
-            className={`rounded px-2 py-1 font-mono text-[11px] transition-colors ${
-              airport === item.icao
-                ? 'bg-accent/15 text-accent'
-                : 'text-muted hover:bg-border/40 hover:text-text'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        {AIRPORTS.map((item) => {
+          const info = resolveAirport(item.icao, data?.airports)
+          return (
+            <button
+              key={item.icao}
+              type="button"
+              onClick={() => setAirport(item.icao)}
+              aria-pressed={airport === item.icao}
+              title={info ? `${item.icao} — ${info.name}` : item.icao}
+              className={`rounded px-2 py-1 font-mono text-[11px] transition-colors ${
+                airport === item.icao
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-muted hover:bg-border/40 hover:text-text'
+              }`}
+            >
+              {item.label}
+            </button>
+          )
+        })}
       </div>
 
       <div className="mt-3 flex items-center justify-between border-t border-border pt-2 font-mono text-[10px] uppercase tracking-wider text-muted">
@@ -72,17 +79,27 @@ export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
             flight.eta_p10 && flight.eta_p90
               ? formatTimeRange(flight.eta_p10, flight.eta_p90)
               : null
+          const countdown =
+            flight.phase === 'landed' ? null : formatEtaCountdown(flight.eta_p50, now)
+          const depInfo = resolveAirport(flight.dep_icao, data.airports)
+          const depTitle = depInfo
+            ? `${flight.dep_icao} — ${depInfo.name}${formatAirportSubtitle(depInfo) ? ` (${formatAirportSubtitle(depInfo)})` : ''}`
+            : undefined
           const rowContent = (
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-xs text-text">{label}</span>
-                <span className="block truncate font-mono text-[10px] text-muted">
-                  {flight.dep_icao ?? '—'} · {PHASE_LABEL[flight.phase]}
+                <span className="block truncate font-mono text-[10px] text-muted" title={depTitle}>
+                  {flight.dep_icao ?? '—'}
+                  {depInfo?.iata ? ` (${depInfo.iata})` : ''} · {PHASE_LABEL[flight.phase]}
                 </span>
               </span>
               <span className="text-right">
                 <span className="block font-mono text-xs text-text">
                   {formatDisplayTime(flight.eta_p50)}
+                  {countdown ? (
+                    <span className="ml-1 text-[10px] text-accent">{countdown}</span>
+                  ) : null}
                 </span>
                 <span className="block font-mono text-[10px] text-muted">
                   {range ? `${range} · ` : ''}

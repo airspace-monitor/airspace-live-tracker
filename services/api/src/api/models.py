@@ -1,6 +1,6 @@
 """Wire shapes for the public API (docs/05-api-contract.md)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 # The contract fixes this order: `states` entries are arrays, not objects.
@@ -103,6 +103,16 @@ class AircraftEta:
 
 
 @dataclass(frozen=True, slots=True)
+class AirportInfo:
+    """Airport identity from `ref.airports` joined with `ref.countries` for UI tooltips."""
+
+    icao: str
+    name: str
+    iata: str | None = None
+    country: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class AircraftDetail:
     """`GET /aircraft/{icao24}`. The enrichment fields stay NULL until `ref` and `core` fill."""
 
@@ -118,6 +128,7 @@ class AircraftDetail:
     dep_source: str | None
     destination: AircraftDestination | None = None
     eta: AircraftEta | None = None
+    airports: dict[str, AirportInfo] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +171,7 @@ class Arrivals:
     airport_icao: str
     generated_at: datetime
     flights: tuple[ArrivalFlight, ...]
+    airports: dict[str, AirportInfo] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

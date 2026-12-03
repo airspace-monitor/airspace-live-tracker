@@ -30,6 +30,17 @@ vi.mock('../../api/queries', () => ({
               lon: 16.6,
               lat: 48.1,
             },
+            {
+              event_id: 401,
+              ts: '2026-11-23T13:07:00Z',
+              kind: 'go_around',
+              severity: 'warn',
+              title: 'Go-around at LHBP (ELJ502)',
+              icao24: '4d2116',
+              airport_icao: 'LHBP',
+              lon: 19.26,
+              lat: 47.43,
+            },
           ],
           next_cursor: null,
         },
@@ -51,7 +62,7 @@ describe('EventsPanel', () => {
     expect(
       screen.getByText('No data from pi-daniel since 2026-11-18 16:58 UTC'),
     ).toBeInTheDocument()
-    expect(screen.getByText('warn')).toBeInTheDocument()
+    expect(screen.getAllByText('warn')).toHaveLength(2)
     expect(screen.getByText('collector gap')).toBeInTheDocument()
     expect(screen.getByText('17:58:30 CET')).toBeInTheDocument()
   })
@@ -73,5 +84,20 @@ describe('EventsPanel', () => {
     )
 
     expect(onLocate).toHaveBeenCalledWith(16.6, 48.1)
+  })
+
+  it('explains go-around meaning and trigger on hover and filters by category', () => {
+    render(<EventsPanel />)
+
+    fireEvent.mouseEnter(screen.getByText('go around'))
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('aborted its landing approach')
+    expect(tooltip).toHaveTextContent('Triggered when')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go-arounds' }))
+    expect(screen.getByText('Go-around at LHBP (ELJ502)')).toBeInTheDocument()
+    expect(
+      screen.queryByText('No data from pi-daniel since 2026-11-18 16:58 UTC'),
+    ).not.toBeInTheDocument()
   })
 })
