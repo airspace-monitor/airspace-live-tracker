@@ -1,0 +1,123 @@
+# 30-question golden evaluation set for text-to-SQL chat (M5.5, docs/07-llm.md#3--evaluation-ci).
+# Every reference_sql is verified offline against sql_guard.validate_sql in CI; live execution
+# accuracy (>= 80%) is evaluated via `python -m llm.eval.run_eval --mode live`.
+questions:
+  - id: q01_airborne_total
+    question: "How many aircraft are airborne right now?"
+    reference_sql: "SELECT count(*) AS airborne_aircraft FROM llm.v_live_aircraft WHERE NOT on_ground"
+
+  - id: q02_on_ground_total
+    question: "How many aircraft are currently on the ground?"
+    reference_sql: "SELECT count(*) AS on_ground_aircraft FROM llm.v_live_aircraft WHERE on_ground"
+
+  - id: q03_over_austria
+    question: "How many aircraft are airborne over Austria right now?"
+    reference_sql: "SELECT count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND over_country = 'Austria'"
+
+  - id: q04_over_hungary
+    question: "How many aircraft are airborne over Hungary right now?"
+    reference_sql: "SELECT count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND over_country = 'Hungary'"
+
+  - id: q05_over_slovakia
+    question: "How many aircraft are airborne over Slovakia right now?"
+    reference_sql: "SELECT count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND over_country = 'Slovakia'"
+
+  - id: q06_top_countries_live
+    question: "Which 5 countries have the most airborne aircraft right now?"
+    reference_sql: "SELECT over_country, count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND over_country IS NOT NULL GROUP BY over_country ORDER BY n DESC LIMIT 5"
+
+  - id: q07_top_airlines_live
+    question: "Which 5 airlines have the most aircraft airborne right now?"
+    reference_sql: "SELECT airline_name, count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND airline_name IS NOT NULL GROUP BY airline_name ORDER BY n DESC LIMIT 5"
+
+  - id: q08_top_typecodes_live
+    question: "What are the top 5 aircraft types currently airborne?"
+    reference_sql: "SELECT typecode, count(*) AS n FROM llm.v_live_aircraft WHERE NOT on_ground AND typecode IS NOT NULL GROUP BY typecode ORDER BY n DESC LIMIT 5"
+
+  - id: q09_highest_aircraft
+    question: "Which airborne aircraft is currently flying highest?"
+    reference_sql: "SELECT callsign, icao24, typecode, baro_altitude_m FROM llm.v_live_aircraft WHERE NOT on_ground AND baro_altitude_m IS NOT NULL ORDER BY baro_altitude_m DESC LIMIT 1"
+
+  - id: q10_fastest_aircraft
+    question: "Which airborne aircraft currently has the highest ground speed?"
+    reference_sql: "SELECT callsign, icao24, typecode, velocity_ms FROM llm.v_live_aircraft WHERE NOT on_ground AND velocity_ms IS NOT NULL ORDER BY velocity_ms DESC LIMIT 1"
+
+  - id: q11_avg_altitude_live
+    question: "What is the average barometric altitude of airborne aircraft right now?"
+    reference_sql: "SELECT round(avg(baro_altitude_m)::numeric, 1) AS avg_alt_m FROM llm.v_live_aircraft WHERE NOT on_ground AND baro_altitude_m IS NOT NULL"
+
+  - id: q12_emergency_squawks_live
+    question: "Are any airborne aircraft currently squawking 7500, 7600, or 7700?"
+    reference_sql: "SELECT icao24, callsign, squawk, over_country FROM llm.v_live_aircraft WHERE NOT on_ground AND squawk IN ('7500', '7600', '7700')"
+
+  - id: q13_descending_live
+    question: "How many airborne aircraft are currently descending faster than 2 m/s?"
+    reference_sql: "SELECT count(*) AS descending_count FROM llm.v_live_aircraft WHERE NOT on_ground AND vertical_rate_ms <= -2"
+
+  - id: q14_loww_arrivals_24h
+    question: "How many flights arrived at Vienna (LOWW) in the last 24 hours?"
+    reference_sql: "SELECT count(*) AS arrivals FROM llm.v_flights WHERE arr_icao = 'LOWW' AND arrived_at >= now() - interval '24 hours'"
+
+  - id: q15_target_arrivals_24h
+    question: "How many flights arrived at LOWW, LZIB, and LHBP in the last 24 hours?"
+    reference_sql: "SELECT arr_icao, count(*) AS arrivals FROM llm.v_flights WHERE arr_icao IN ('LOWW', 'LZIB', 'LHBP') AND arrived_at >= now() - interval '24 hours' GROUP BY arr_icao ORDER BY arrivals DESC"
+
+  - id: q16_top_airline_loww_24h
+    question: "Which airline had the most arrivals into Vienna (LOWW) in the last 24 hours?"
+    reference_sql: "SELECT airline_name, count(*) AS arrivals FROM llm.v_flights WHERE arr_icao = 'LOWW' AND airline_name IS NOT NULL AND arrived_at >= now() - interval '24 hours' GROUP BY airline_name ORDER BY arrivals DESC LIMIT 5"
+
+  - id: q17_top_dep_for_loww
+    question: "What were the top 5 departure airports for flights arriving at LOWW in the last 7 days?"
+    reference_sql: "SELECT dep_icao, dep_airport, count(*) AS n FROM llm.v_flights WHERE arr_icao = 'LOWW' AND dep_icao IS NOT NULL AND arrived_at >= now() - interval '7 days' GROUP BY dep_icao, dep_airport ORDER BY n DESC LIMIT 5"
+
+  - id: q18_active_flights_count
+    question: "How many flights are currently active?"
+    reference_sql: "SELECT count(*) AS active_flights FROM llm.v_flights WHERE status = 'active'"
+
+  - id: q19_busiest_target_yesterday
+    question: "Which of LOWW, LZIB, or LHBP had the most arrivals yesterday (UTC)?"
+    reference_sql: "SELECT arr_icao, count(*) AS arrivals FROM llm.v_flights WHERE arr_icao IN ('LOWW', 'LZIB', 'LHBP') AND arrived_at >= date_trunc('day', now() AT TIME ZONE 'UTC') - interval '1 day' AND arrived_at < date_trunc('day', now() AT TIME ZONE 'UTC') GROUP BY arr_icao ORDER BY arrivals DESC LIMIT 3"
+
+  - id: q20_next_arrivals_loww
+    question: "What are the next 5 flights expected to arrive at Vienna (LOWW)?"
+    reference_sql: "SELECT callsign, dep_icao, eta_p50, round(distance_km::numeric, 1) AS distance_km FROM llm.v_arrivals WHERE airport_icao = 'LOWW' ORDER BY eta_p50 ASC LIMIT 5"
+
+  - id: q21_inbound_counts_targets
+    question: "How many inbound flights currently have ETA predictions for each target airport?"
+    reference_sql: "SELECT airport_icao, count(*) AS inbound_count FROM llm.v_arrivals GROUP BY airport_icao ORDER BY inbound_count DESC"
+
+  - id: q22_closest_inbound_lhbp
+    question: "Which inbound flight is currently closest to Budapest (LHBP)?"
+    reference_sql: "SELECT callsign, icao24, eta_p50, round(distance_km::numeric, 1) AS distance_km FROM llm.v_arrivals WHERE airport_icao = 'LHBP' ORDER BY distance_km ASC LIMIT 1"
+
+  - id: q23_current_weather_all
+    question: "What is the latest weather at LOWW, LZIB, and LHBP?"
+    reference_sql: "SELECT station, airport_name, observed_at, flight_category, temp_c, wind_speed_ms, visibility_m FROM llm.v_weather ORDER BY station"
+
+  - id: q24_windiest_target
+    question: "Which target airport currently has the strongest wind?"
+    reference_sql: "SELECT station, airport_name, wind_speed_ms, gust_ms FROM llm.v_weather WHERE wind_speed_ms IS NOT NULL ORDER BY wind_speed_ms DESC LIMIT 1"
+
+  - id: q25_ifr_airports
+    question: "Are any target airports currently in IFR or LIFR weather conditions?"
+    reference_sql: "SELECT station, airport_name, flight_category, visibility_m, ceiling_m FROM llm.v_weather WHERE flight_category IN ('IFR', 'LIFR')"
+
+  - id: q26_events_by_kind_24h
+    question: "How many events of each kind occurred in the last 24 hours?"
+    reference_sql: "SELECT kind, count(*) AS n FROM llm.v_events WHERE ts >= now() - interval '24 hours' GROUP BY kind ORDER BY n DESC"
+
+  - id: q27_recent_go_arounds
+    question: "List any go-arounds recorded in the last 24 hours."
+    reference_sql: "SELECT ts, callsign, airport_icao, title FROM llm.v_events WHERE kind = 'go_around' AND ts >= now() - interval '24 hours' ORDER BY ts DESC"
+
+  - id: q28_collector_gaps_7d
+    question: "Were there any collection gaps in the last 7 days?"
+    reference_sql: "SELECT ts, severity, title FROM llm.v_events WHERE kind = 'collector_gap' AND ts >= now() - interval '7 days' ORDER BY ts DESC"
+
+  - id: q29_anomaly_events_24h
+    question: "How many unusual-traffic anomaly_start events were detected in the last 24 hours?"
+    reference_sql: "SELECT count(*) AS anomaly_starts FROM llm.v_events WHERE kind = 'anomaly_start' AND ts >= now() - interval '24 hours'"
+
+  - id: q30_busiest_hour_austria_24h
+    question: "What was the busiest UTC hour over Austria in the last 24 hours?"
+    reference_sql: "SELECT hour, round(sum(avg_aircraft)::numeric, 1) AS total_avg_aircraft FROM llm.v_traffic_hourly WHERE country_name = 'Austria' AND hour >= now() - interval '24 hours' GROUP BY hour ORDER BY total_avg_aircraft DESC LIMIT 1"

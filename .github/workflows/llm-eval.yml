@@ -1,0 +1,43 @@
+# M5.5 LLM evaluation workflow (docs/07-llm.md#3--evaluation-ci).
+# Runs offline in CI on every PR touching LLM/views/migrations (zero API keys required: validates
+# all 30 golden reference SQLs against sql_guard and all 10 briefing fixtures against number_check).
+# Also supports manual live-API runs via workflow_dispatch when LLM_API_KEY is configured.
+name: llm-eval
+
+on:
+  pull_request:
+    paths:
+      - "services/llm/**"
+      - "db/llm_views.md"
+      - "db/migrations/**"
+      - "db/seeds/fixture/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Run offline SQL guard & briefing number-check eval
+        run: |
+          uv run python services/llm/eval/run_eval.py --mode offline --output llm-eval.json
+      - name: Summarize results
+        if: always()
+        run: |
+          echo "## LLM Offline Evaluation" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat llm-eval.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: llm-eval
+          path: llm-eval.json

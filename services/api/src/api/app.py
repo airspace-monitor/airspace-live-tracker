@@ -5,6 +5,7 @@ import contextlib
 import json
 import threading
 import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -20,9 +21,21 @@ from airspace_common.log import configure_logging
 from airspace_common.request_count import CountRequests, RequestCounter, serve_count
 from airspace_common.settings import ApiSettings
 from airspace_common.timefmt import iso_z
-from api.models import FIELDS, AircraftDetail, AnomalyBucket, Arrivals, EventRow, Snapshot, StateRow
+from api.models import (
+    FIELDS,
+    AircraftDetail,
+    AnomalyBucket,
+    Arrivals,
+    BriefingRow,
+    EventRow,
+    Snapshot,
+    StateRow,
+)
 from api.notifier import EVENT_CHANNEL, SNAPSHOT_CHANNEL, Notifier, Notify, PgNotifier
-from api.store import Bbox, PgStore, Store
+from api.store import Bbox, PgLlmRunner, PgStore, Store
+from llm.briefing import next_briefing_time
+from llm.chat import SqlRunner, answer_question
+from llm.client import LLMClient, LLMError, OpenAICompatClient
 
 CADENCE_SECONDS = 90
 DEGRADED_AFTER_SECONDS = 300
@@ -35,8 +48,40 @@ DEFAULT_RATE_LIMIT_REQUESTS = 60
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 10.0
 DEFAULT_CORS_ORIGIN_REGEX = r"https://([a-z0-9-]+\.)?airspace-live-tracker\.pages\.dev"
 TARGET_AIRPORTS = {"LOWW", "LZIB", "LHBP"}
+MAX_CHAT_QUESTION_LENGTH = 500
+CHAT_IP_WINDOW_SECONDS = 3600.0
+DEFAULT_CHAT_PER_IP_PER_HOUR = 10
+DEFAULT_CHAT_DAILY_CAP = 200
+DEFAULT_CHAT_MODEL = "llama-3.3-70b-versatile"
 
 log = structlog.get_logger()
+
+
+class RollingWindowRateLimiter:
+    """In-memory rolling-window limiter for `POST /chat` (10/hour per IP, never stored)."""
+
+    def __init__(self, max_requests: int, window_seconds: float) -> None:
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, key: str, now: float | None = None) -> tuple[bool, float]:
+        current = time.monotonic() if now is None else now
+        cutoff = current - self.window_seconds
+        with self._lock:
+            timestamps = self._hits.setdefault(key, deque())
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+            if len(timestamps) >= self.max_requests:
+                retry_after = max(1.0, self.window_seconds - (current - timestamps[0]))
+                return False, retry_after
+            timestamps.append(current)
+            if len(self._hits) > 10_000:
+                stale = [k for k, q in self._hits.items() if not q or q[-1] <= cutoff]
+                for k in stale:
+                    self._hits.pop(k, None)
+            return True, 0.0
 
 
 class FixedWindowRateLimiter:
@@ -335,6 +380,16 @@ def anomalies_payload(anomalies: AnomalyBucket) -> dict[str, Any]:
     }
 
 
+def briefing_payload(briefing: BriefingRow) -> dict[str, Any]:
+    return {
+        "generated_at": iso_z(briefing.generated_at, "seconds"),
+        "window_end": iso_z(briefing.window_end, "seconds"),
+        "model": briefing.model,
+        "content_md": briefing.content_md,
+        "next_at": next_briefing_time(briefing.window_end),
+    }
+
+
 def build_app(
     store: Store,
     notifier: Notifier,
@@ -343,6 +398,12 @@ def build_app(
     cors_origin_regex: str | None = None,
     rate_limit_requests: int = DEFAULT_RATE_LIMIT_REQUESTS,
     rate_limit_window_seconds: float = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+    chat_client: LLMClient | None = None,
+    sql_runner: SqlRunner | None = None,
+    chat_model: str = DEFAULT_CHAT_MODEL,
+    chat_per_ip_per_hour: int = DEFAULT_CHAT_PER_IP_PER_HOUR,
+    chat_daily_cap: int = DEFAULT_CHAT_DAILY_CAP,
+    views_doc: str | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="airspace public-api",
@@ -352,6 +413,7 @@ def build_app(
     )
     router = APIRouter(prefix=API_PREFIX)
     limiter = FixedWindowRateLimiter(rate_limit_requests, rate_limit_window_seconds)
+    chat_limiter = RollingWindowRateLimiter(chat_per_ip_per_hour, CHAT_IP_WINDOW_SECONDS)
 
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
@@ -513,6 +575,115 @@ def build_app(
             return _error(404, "anomalies_not_found", "no scored anomaly bucket yet")
         return JSONResponse(anomalies_payload(rows), headers={"Cache-Control": "no-store"})
 
+    @router.get("/briefing/latest")
+    async def briefing_latest() -> JSONResponse:
+        try:
+            briefing = await run_in_threadpool(store.latest_briefing)
+        except Exception:
+            log.exception("briefing_query_failed")
+            return _error(503, "database_unavailable", "the database is not reachable")
+        if briefing is None:
+            return _error(404, "briefing_not_found", "no passing briefing available yet")
+        return JSONResponse(briefing_payload(briefing), headers={"Cache-Control": "no-store"})
+
+    @router.post("/chat")
+    async def chat(request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            return _error(422, "invalid_body", "request body must be valid JSON")
+        if not isinstance(body, dict) or not isinstance(body.get("question"), str):
+            return _error(422, "invalid_question", "question must be a non-empty string")
+        question = body["question"].strip()
+        if not question:
+            return _error(422, "invalid_question", "question must not be empty")
+        if len(question) > MAX_CHAT_QUESTION_LENGTH:
+            return _error(
+                422,
+                "question_too_long",
+                f"question must be at most {MAX_CHAT_QUESTION_LENGTH} characters",
+            )
+        if chat_client is None or sql_runner is None:
+            return _error(
+                503,
+                "chat_unavailable",
+                "AI chat is not configured on this server (missing LLM_API_KEY)",
+            )
+
+        client_ip = request.headers.get("CF-Connecting-IP") or (
+            request.client.host if request.client else "unknown"
+        )
+        allowed, retry_after = chat_limiter.hit(client_ip)
+        if not allowed:
+            response = _error(429, "rate_limited", "limit reached, try again later")
+            response.headers["Retry-After"] = str(max(1, int(retry_after)))
+            return response
+
+        try:
+            today_count = await run_in_threadpool(store.chat_count_today)
+        except Exception:
+            log.exception("chat_cap_query_failed")
+            return _error(503, "database_unavailable", "the database is not reachable")
+        if today_count >= chat_daily_cap:
+            return _error(
+                429, "daily_cap_reached", "daily question cap reached, try again tomorrow"
+            )
+
+        asked_at = datetime.now(UTC)
+        started = time.monotonic()
+        try:
+            result = await run_in_threadpool(
+                answer_question,
+                chat_client,
+                sql_runner,
+                question=question,
+                model=chat_model,
+                views_doc=views_doc,
+            )
+        except LLMError as exc:
+            latency_ms = int((time.monotonic() - started) * 1000)
+            log.warning("chat_llm_error", error=str(exc))
+            with contextlib.suppress(Exception):
+                await run_in_threadpool(
+                    store.log_chat,
+                    asked_at=asked_at,
+                    question=question,
+                    sql=None,
+                    row_count=None,
+                    answer_md=None,
+                    latency_ms=latency_ms,
+                    error=str(exc)[:500],
+                    model=chat_model,
+                )
+            return _error(502, "llm_error", "upstream AI provider failed, try again later")
+        except Exception:
+            log.exception("chat_failed")
+            return _error(500, "chat_error", "failed to answer question")
+
+        with contextlib.suppress(Exception):
+            await run_in_threadpool(
+                store.log_chat,
+                asked_at=asked_at,
+                question=question,
+                sql=result.sql,
+                row_count=len(result.rows) if result.sql is not None else None,
+                answer_md=result.answer_md,
+                latency_ms=result.latency_ms,
+                error=result.error,
+                model=result.model,
+            )
+
+        return JSONResponse(
+            {
+                "answer_md": result.answer_md,
+                "sql": result.sql,
+                "columns": list(result.columns),
+                "rows": list(result.rows),
+                "latency_ms": result.latency_ms,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
     @router.get("/health")
     async def health() -> JSONResponse:
         try:
@@ -538,12 +709,33 @@ def create_app() -> FastAPI:
     store = PgStore(dsn)
     notifier = PgNotifier(dsn)
 
+    llm_api_key = settings.llm_api_key.get_secret_value().strip() if settings.llm_api_key else ""
+    llm_dsn = (
+        settings.llm_readonly_database_url.get_secret_value().strip()
+        if settings.llm_readonly_database_url
+        else ""
+    )
+    chat_client = (
+        OpenAICompatClient(
+            base_url=settings.llm_base_url,
+            api_key=llm_api_key,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
+        if llm_api_key
+        else None
+    )
+    sql_runner = PgLlmRunner(llm_dsn) if llm_dsn and chat_client is not None else None
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         store.open()
+        if sql_runner is not None:
+            sql_runner.open()
         try:
             yield
         finally:
+            if sql_runner is not None:
+                sql_runner.close()
             store.close()
 
     app = build_app(
@@ -553,6 +745,11 @@ def create_app() -> FastAPI:
         cors_origin_regex=settings.cors_allowed_origin_regex,
         rate_limit_requests=settings.rate_limit_requests,
         rate_limit_window_seconds=settings.rate_limit_window_seconds,
+        chat_client=chat_client,
+        sql_runner=sql_runner,
+        chat_model=settings.llm_model_chat,
+        chat_per_ip_per_hour=settings.chat_per_ip_per_hour,
+        chat_daily_cap=settings.chat_daily_cap,
     )
     app.router.lifespan_context = lifespan
     # Served requests for the per-request gCO2e (MK.5); health checks are not counted.

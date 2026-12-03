@@ -188,3 +188,13 @@ class EventRow:
     airport_icao: str | None
     lon: float | None
     lat: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class BriefingRow:
+    """Latest passing briefing from `llm.briefings` (`GET /briefing/latest`)."""
+
+    generated_at: datetime
+    window_end: datetime
+    model: str
+    content_md: str

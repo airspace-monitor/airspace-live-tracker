@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { EVENTS_LIMIT, STATS_REFETCH_MS } from '../lib/config'
-import { getJson } from './client'
+import { ApiError, getJson } from './client'
 import type {
   AircraftDetail,
   AircraftTrack,
   AnomalyBucket,
   Arrivals,
+  Briefing,
   EventsPage,
   Snapshot,
   Stats,
@@ -91,5 +92,15 @@ export function useAnomalies() {
     refetchInterval: 60_000,
     staleTime: 30_000,
     retry: 1,
+  })
+}
+
+export function useBriefing() {
+  return useQuery({
+    queryKey: ['briefing', 'latest'],
+    queryFn: ({ signal }) => getJson<Briefing>('/briefing/latest', signal),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 1,
   })
 }

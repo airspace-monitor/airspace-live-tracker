@@ -52,6 +52,14 @@ class ApiSettings(BaseSettings):
     # In-memory defense-in-depth limit; Cloudflare also rate-limits at the edge.
     rate_limit_requests: int = Field(default=60, gt=0)
     rate_limit_window_seconds: float = Field(default=10.0, gt=0)
+    # M5 LLM chat (docs/07-llm.md). Leaving LLM_API_KEY unset disables POST /chat cleanly.
+    llm_readonly_database_url: SecretStr | None = None
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: SecretStr | None = None
+    llm_model_chat: str = "llama-3.3-70b-versatile"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    chat_per_ip_per_hour: int = Field(default=10, gt=0)
+    chat_daily_cap: int = Field(default=200, gt=0)
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -114,6 +122,11 @@ class JobsSettings(BaseSettings):
     # CPU power per core for CodeCarbon's estimate (MK.5): an Ampere Altra Q80-30 is 250 W TDP
     # over 80 cores. The A1 VM has no power counters, so energy is CPU time × this figure.
     carbon_watts_per_core: float = Field(default=3.125, gt=0)
+    # M5 airspace briefing (docs/07-llm.md). Unset LLM_API_KEY skips generation cleanly.
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: SecretStr | None = None
+    llm_model_briefing: str = "llama-3.3-70b-versatile"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
 
 class ControllerSettings(BaseSettings):
