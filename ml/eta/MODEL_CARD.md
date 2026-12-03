@@ -3,8 +3,9 @@
 ## Intended use
 
 Estimate the remaining time to touchdown for inbound flights to LOWW, LZIB and LHBP. The promoted
-p50 LightGBM model is served by the stream-worker and shown in the Arrivals panel; the p10-p90
-interval is experimental because coverage is 0.757.
+LightGBM quantile champion (`eta@champion`) is served by the stream-worker and shown in the Arrivals
+panel and aircraft card with both `p50` and CQR-calibrated `p10–p90` intervals (`0.818` hold-out
+coverage across all distance bands).
 
 ## Data
 

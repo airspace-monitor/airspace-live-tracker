@@ -164,7 +164,7 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
-| M5.1 | `services/llm` client, versioned prompts, free-tier OpenAI-compatible config | B | ✅ | Provider-agnostic `OpenAICompatClient` (`httpx`, default Groq free tier `llama-3.3-70b-versatile`), versioned `briefing_v1.md` and `chat_v1.md`, settings in `libs/airspace_common/settings.py` and `.env.example`; gracefully disabled when `LLM_API_KEY` is unset. |
+| M5.1 | `services/llm` client, versioned prompts, free-tier OpenAI-compatible config | B | ✅ | Provider-agnostic `OpenAICompatClient` (`httpx`, default Groq free tier `openai/gpt-oss-120b`), versioned `briefing_v1.md` and `chat_v1.md`, settings in `libs/airspace_common/settings.py` and `.env.example`; gracefully disabled when `LLM_API_KEY` is unset; verified live on `airspace-vm`. |
 | M5.2 | Briefing facts queries, `llm_briefing` job, number check, `/briefing/latest`, Briefing panel | B | ✅ | Grounded SQL facts extractor + deterministic `check_numbers` in `llm.briefing`, Dagster job/schedule every 30 min (`1,31 * * * *`), `GET /api/v1/briefing/latest` serving only passing briefings, and `BriefingPanel.tsx` with Markdown + live countdown. |
 | M5.3 | `llm.v_*` views, `db/llm_views.md`, `llm_readonly` role | B | ✅ | Forward migration `20261203120000_llm_views.sql` creates all 6 views (`v_live_aircraft`, `v_flights`, `v_traffic_hourly`, `v_events`, `v_arrivals`, `v_weather`) with `SELECT` granted to `llm_readonly`; verified in `db/tests/test_schema.sql`; full schema + 11 examples in `db/llm_views.md`. |
 | M5.4 | `POST /chat` with guardrails and limits; Ask panel | B | ✅ | `sqlglot` AST allow-list (`llm.sql_guard`), dedicated `llm_readonly` pool (`BEGIN READ ONLY`, `5s` timeout, `LIMIT 200`, max 3 tool calls), rolling 10/h per-IP + 200/day global caps, `llm.chat_log` audit (no IPs), and interactive `AskPanel.tsx` with SQL disclosure + result table. |
@@ -187,9 +187,9 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
-| M6.1 | README architecture diagram and demo video | both | ⬜ | |
+| M6.1 | README architecture diagram and demo video | both | 🟡 | 2026-12-03: `README.md` upgraded with Mermaid architecture diagram, live production highlights, local quickstart (`infra/dev.sh`), and model card/report links; timed recording script in `docs/reports/demo-script.md` — only recording and linking the video remains. |
 | M6.2 | Final model cards | B | ✅ | 2026-12-03: all three model cards (`ml/anomaly/MODEL_CARD.md`, `ml/eta/MODEL_CARD.md`, `ml/destination/MODEL_CARD.md`) finalized with full-population / production hold-out results, CQR calibration metrics, and qualitative event notes. |
-| M6.3 | Final report | both | ⬜ | |
+| M6.3 | Final report | both | ✅ | 2026-12-03: full final technical report in `docs/reports/final-report.md` backed by live VM metrics (224M rows, 10,688 SLO probes, ML hold-out results, live LLM verification). |
 
 ## Stretch
 

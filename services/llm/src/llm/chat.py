@@ -155,7 +155,7 @@ def answer_question(
             messages=messages,
             tools=[RUN_SQL_TOOL] if allow_tools else None,
             temperature=0.0,
-            max_tokens=700,
+            max_tokens=1800,
         )
         last_model = completion.model or model
 
