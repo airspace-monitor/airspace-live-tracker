@@ -51,6 +51,7 @@ export function useEventsInfinite(limit: number = EVENTS_LIMIT) {
     },
     initialPageParam: null as EventsPage['next_cursor'],
     getNextPageParam: (lastPage) => lastPage.next_cursor,
+    refetchInterval: 60_000,
     staleTime: 30_000,
   })
 }

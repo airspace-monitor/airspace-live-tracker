@@ -3,8 +3,8 @@ import { useNow } from '../hooks/useNow'
 import type { Aircraft } from '../lib/aircraft'
 import {
   formatAltitude,
-  formatDisplayTime,
   formatEtaCountdown,
+  formatShortDisplayTime,
   formatSpeed,
   formatTimeRange,
   formatVerticalRate,
@@ -145,18 +145,17 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
           <p className="font-mono text-[9px] uppercase tracking-wider text-muted">ETA</p>
           {data?.eta ? (
             <div className="mt-0.5 font-mono text-[11px] text-text">
-              <p className="flex flex-wrap items-baseline gap-x-1.5">
-                <span>{formatDisplayTime(data.eta.p50)}</span>
+              <p className="flex flex-wrap items-baseline gap-x-1">
+                <span className="text-muted">If inbound to</span>
+                <AirportCode
+                  icao={data.eta.airport_icao}
+                  airports={data.airports}
+                  showIndicator
+                  className="text-text"
+                />
+                <span className="text-muted">:</span>
+                <span>{formatShortDisplayTime(data.eta.p50)}</span>
                 {etaCountdown ? <span className="text-[10px] text-accent">{etaCountdown}</span> : null}
-                <span className="text-muted">
-                  to{' '}
-                  <AirportCode
-                    icao={data.eta.airport_icao}
-                    airports={data.airports}
-                    showIndicator
-                    className="text-muted"
-                  />
-                </span>
               </p>
               <p className="text-[10px] text-muted">
                 range {formatTimeRange(data.eta.p10, data.eta.p90)} ·{' '}

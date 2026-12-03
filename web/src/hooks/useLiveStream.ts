@@ -19,14 +19,21 @@ export function useLiveStream(): void {
     const refreshEvents = () => {
       void queryClient.invalidateQueries({ queryKey: ['events'] })
     }
+    const refreshAll = () => {
+      refresh()
+      refreshEvents()
+      void queryClient.invalidateQueries({ queryKey: ['arrivals'] })
+      void queryClient.invalidateQueries({ queryKey: ['anomalies'] })
+      void queryClient.invalidateQueries({ queryKey: ['briefing'] })
+    }
 
     source.addEventListener('snapshot_ready', refresh)
-    source.addEventListener('open', refresh)
+    source.addEventListener('open', refreshAll)
     source.addEventListener('event', refreshEvents)
 
     return () => {
       source.removeEventListener('snapshot_ready', refresh)
-      source.removeEventListener('open', refresh)
+      source.removeEventListener('open', refreshAll)
       source.removeEventListener('event', refreshEvents)
       source.close()
     }

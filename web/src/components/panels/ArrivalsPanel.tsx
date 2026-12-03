@@ -4,7 +4,12 @@ import { useArrivals } from '../../api/queries'
 import type { ArrivalPhase } from '../../api/types'
 import { useNow } from '../../hooks/useNow'
 import { formatAirportSubtitle, resolveAirport } from '../../lib/airports'
-import { formatDisplayTime, formatEtaCountdown, formatTimeRange } from '../../lib/format'
+import {
+  formatDisplayDateTime,
+  formatEtaCountdown,
+  formatShortDisplayTime,
+  formatTimeRange,
+} from '../../lib/format'
 
 const AIRPORTS = [
   { icao: 'LOWW', label: 'VIE' },
@@ -96,7 +101,7 @@ export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
               </span>
               <span className="text-right">
                 <span className="block font-mono text-xs text-text">
-                  {formatDisplayTime(flight.eta_p50)}
+                  {formatShortDisplayTime(flight.eta_p50)}
                   {countdown ? (
                     <span className="ml-1 text-[10px] text-accent">{countdown}</span>
                   ) : null}
@@ -128,8 +133,8 @@ export function ArrivalsPanel({ onSelectAircraft }: ArrivalsPanelProps) {
       </ul>
 
       {data ? (
-        <p className="mt-auto pt-3 font-mono text-[9px] uppercase tracking-wider text-muted">
-          updated {formatDisplayTime(data.generated_at)}
+        <p className="mt-auto pt-3 font-mono text-[9px] text-muted">
+          UPDATED {formatDisplayDateTime(data.generated_at)}
         </p>
       ) : null}
     </section>
