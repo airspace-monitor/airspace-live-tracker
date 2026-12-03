@@ -26,7 +26,7 @@ Migrations for `airspace` live in `db/migrations/` as plain, forward-only SQL ap
 
 Conventions:
 - All times are `timestamptz` in UTC.
-- All measurements are SI: metres, m/s, degrees, hPa, °C. Columns carry the unit when ambiguous (`baro_altitude_m`, `wind_speed_ms`). Conversion to ft/kt/fpm happens only in the UI.
+- All measurements are SI: metres, m/s, degrees, hPa, °C. Columns carry the unit when ambiguous (`baro_altitude_m`, `wind_speed_ms`). The UI displays metric units (`m`, `km/h`, `m/s`, `km`).
 - `icao24` is lower-case hex `text`. Callsigns are trimmed; an empty callsign is `NULL`.
 - Every derived row has a natural key, and every job writes with `ON CONFLICT` on that key or deletes and rebuilds its window in one transaction ([04](04-pipelines.md#idempotency-and-replays)).
 

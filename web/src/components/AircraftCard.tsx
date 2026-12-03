@@ -2,10 +2,10 @@ import { useAircraft } from '../api/queries'
 import { useNow } from '../hooks/useNow'
 import type { Aircraft } from '../lib/aircraft'
 import {
+  formatAltitude,
   formatDisplayTime,
   formatEtaCountdown,
-  formatFeet,
-  formatKnots,
+  formatSpeed,
   formatTimeRange,
   formatVerticalRate,
 } from '../lib/format'
@@ -57,13 +57,13 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
         <div>
           <dt className="font-mono text-[9px] uppercase tracking-wider text-muted">Altitude</dt>
           <dd className="mt-0.5 font-mono text-xs text-text">
-            {formatFeet(state?.alt_m ?? aircraft.alt_m)}
+            {formatAltitude(state?.alt_m ?? aircraft.alt_m)}
           </dd>
         </div>
         <div>
           <dt className="font-mono text-[9px] uppercase tracking-wider text-muted">Speed</dt>
           <dd className="mt-0.5 font-mono text-xs text-text">
-            {formatKnots(state?.vel_ms ?? aircraft.vel_ms)}
+            {formatSpeed(state?.vel_ms ?? aircraft.vel_ms)}
           </dd>
         </div>
         <div>
