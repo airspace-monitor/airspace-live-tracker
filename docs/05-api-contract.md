@@ -133,9 +133,9 @@ The global count comes from `llm.chat_log`; the per-IP count is in public-api me
 
 ### `GET /stats`
 
-`{"aircraft_now": 9412, "snapshot_time": "...", "collector_online": true, "rows_today": 8123456, "dq_status": "pass"}`
+`{"aircraft_now": 9412, "snapshot_time": "...", "collectors_online": 1, "rows_today": 8123456, "dq_status": "pass"}`
 
-- `collector_online`: the collector has a successful batch in the last 3 min.
+- `collectors_online`: number of collectors with a successful batch in the last 3 min.
 - `rows_today`: sum of `n_inserted` for batches received since 00:00 UTC.
 - `dq_status`: worst status among the latest result of each check.
 

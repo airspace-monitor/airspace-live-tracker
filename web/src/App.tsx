@@ -18,12 +18,22 @@ function MapFallback() {
 export default function App() {
   const [tab, setTab] = useState<TabId>(DEFAULT_TAB)
   const [focus, setFocus] = useState<MapFocus | null>(null)
+  const [selectedIcao24, setSelectedIcao24] = useState<string | null>(null)
+  const [flyToSelectedNonce, setFlyToSelectedNonce] = useState(0)
   const [sheetExpanded, setSheetExpanded] = useState(true)
   const desktop = useMediaQuery('(min-width: 900px)')
   const locate = useCallback(
     (lon: number, lat: number) => {
       setFocus({ lon, lat, nonce: Date.now() })
       // Get the sheet out of the way so the fly-to target is visible.
+      if (!desktop) setSheetExpanded(false)
+    },
+    [desktop],
+  )
+  const selectFromPanel = useCallback(
+    (icao24: string) => {
+      setSelectedIcao24(icao24.toLowerCase())
+      setFlyToSelectedNonce((n) => n + 1)
       if (!desktop) setSheetExpanded(false)
     },
     [desktop],
@@ -43,17 +53,28 @@ export default function App() {
       >
         <div className="relative h-full min-h-0">
           <Suspense fallback={<MapFallback />}>
-            <MapPane focus={focus} />
+            <MapPane
+              focus={focus}
+              selectedIcao24={selectedIcao24}
+              flyToSelectedNonce={flyToSelectedNonce}
+              onSelectAircraft={setSelectedIcao24}
+            />
           </Suspense>
         </div>
 
         {desktop ? (
-          <SidePanel active={tab} onChange={setTab} onLocate={locate} />
+          <SidePanel
+            active={tab}
+            onChange={setTab}
+            onLocate={locate}
+            onSelectAircraft={selectFromPanel}
+          />
         ) : (
           <BottomSheet
             active={tab}
             onChange={setTab}
             onLocate={locate}
+            onSelectAircraft={selectFromPanel}
             expanded={sheetExpanded}
             onExpandedChange={setSheetExpanded}
           />

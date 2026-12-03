@@ -8,6 +8,12 @@ const viennaTimeFormat = new Intl.DateTimeFormat('en-GB', {
   second: '2-digit',
   hour12: false,
 })
+const viennaShortTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: DISPLAY_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
 const viennaZoneFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: DISPLAY_TIME_ZONE,
   timeZoneName: 'short',
@@ -42,6 +48,16 @@ export function formatDisplayTime(iso: string): string {
       .formatToParts(date)
       .find((part) => part.type === 'timeZoneName')?.value ?? 'CET'
   return `${viennaTimeFormat.format(date)} ${zone}`
+}
+
+/** Compact p10–p90 arrival range in Vienna time, e.g. "14:19–14:25". */
+export function formatTimeRange(startIso: string, endIso: string): string {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return `${startIso}–${endIso}`
+  }
+  return `${viennaShortTimeFormat.format(start)}–${viennaShortTimeFormat.format(end)}`
 }
 
 export function formatEventKind(kind: string): string {

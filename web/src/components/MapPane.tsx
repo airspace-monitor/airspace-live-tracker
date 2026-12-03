@@ -23,16 +23,26 @@ import { AnomalyLegend } from './AnomalyLegend'
 
 interface MapPaneProps {
   focus?: MapFocus | null
+  selectedIcao24?: string | null
+  flyToSelectedNonce?: number
+  onSelectAircraft?: (icao24: string | null) => void
 }
 
-export default function MapPane({ focus = null }: MapPaneProps) {
+export default function MapPane({
+  focus = null,
+  selectedIcao24 = null,
+  flyToSelectedNonce = 0,
+  onSelectAircraft,
+}: MapPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<MapboxOverlay | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const motionRef = useRef<MotionAircraft[]>([])
   const trailRef = useRef<TrailSegment[]>([])
   const anomalyRef = useRef<AnomalyCell[]>([])
-  const selectedIdRef = useRef<string | null>(null)
+  const selectedIdRef = useRef<string | null>(selectedIcao24)
+  const onSelectRef = useRef(onSelectAircraft)
+  const lastFlownNonceRef = useRef(0)
   const focusRef = useRef<MapFocus | null>(focus)
   const revisionRef = useRef(0)
   const rafRef = useRef<number | null>(null)
@@ -40,13 +50,12 @@ export default function MapPane({ focus = null }: MapPaneProps) {
   const lastSnapshotRef = useRef<string | null>(null)
   const { data } = useLiveSnapshot()
   const anomalies = useAnomalies()
-  const [selected, setSelected] = useState<Aircraft | null>(null)
   const [zoom, setZoom] = useState(4)
-  const track = useAircraftTrack(selected?.icao24 ?? null)
+  const track = useAircraftTrack(selectedIcao24)
 
   const aircraft = useMemo(() => (data ? parseAircraft(data) : []), [data])
-  const liveSelected = selected
-    ? (aircraft.find((row) => row.icao24 === selected.icao24) ?? selected)
+  const liveSelected = selectedIcao24
+    ? (aircraft.find((row) => row.icao24 === selectedIcao24) ?? null)
     : null
 
   const applyAircraft = useCallback(() => {
@@ -86,10 +95,14 @@ export default function MapPane({ focus = null }: MapPaneProps) {
   }, [])
 
   useEffect(() => {
-    selectedIdRef.current = selected?.icao24 ?? null
-    if (!selected) trailRef.current = []
+    onSelectRef.current = onSelectAircraft
+  }, [onSelectAircraft])
+
+  useEffect(() => {
+    selectedIdRef.current = selectedIcao24
+    if (!selectedIcao24) trailRef.current = []
     applyAircraft()
-  }, [selected, applyAircraft])
+  }, [selectedIcao24, applyAircraft])
 
   useEffect(() => {
     trailRef.current = buildTrail(track.data?.points ?? [])
@@ -116,6 +129,15 @@ export default function MapPane({ focus = null }: MapPaneProps) {
     focusRef.current = focus
     if (focus) flyTo(focus)
   }, [focus, flyTo])
+
+  useEffect(() => {
+    if (!flyToSelectedNonce || !selectedIcao24) return
+    if (flyToSelectedNonce === lastFlownNonceRef.current) return
+    const match = aircraft.find((row) => row.icao24 === selectedIcao24)
+    if (!match) return
+    lastFlownNonceRef.current = flyToSelectedNonce
+    flyTo({ lon: match.lon, lat: match.lat, nonce: flyToSelectedNonce })
+  }, [flyToSelectedNonce, selectedIcao24, aircraft, flyTo])
 
   // Merge each snapshot into the interpolation state, then let the animation loop
   // advance it. A repeated snapshot_time (SSE open/refetch) is ignored.
@@ -146,7 +168,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelected(null)
+      if (event.key === 'Escape') onSelectRef.current?.(null)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -193,7 +215,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
         radius: 10,
         layerIds: ['aircraft'],
       })
-      setSelected((picked?.object as Aircraft | undefined) ?? null)
+      onSelectRef.current?.((picked?.object as Aircraft | undefined)?.icao24 ?? null)
     }
 
     map.on('click', onClick)
@@ -217,7 +239,7 @@ export default function MapPane({ focus = null }: MapPaneProps) {
       </div>
 
       {liveSelected ? (
-        <AircraftCard aircraft={liveSelected} onClose={() => setSelected(null)} />
+        <AircraftCard aircraft={liveSelected} onClose={() => onSelectAircraft?.(null)} />
       ) : null}
 
       {anomalies.data ? <AnomalyLegend data={anomalies.data} visible /> : null}

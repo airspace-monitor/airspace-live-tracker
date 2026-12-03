@@ -19,6 +19,7 @@ from dagster import (
     OpExecutionContext,
     RunRequest,
     ScheduleEvaluationContext,
+    SkipReason,
     job,
     op,
     schedule,
@@ -31,6 +32,7 @@ from llm.client import LLMClient, OpenAICompatClient
 from orchestrator.job_runs import recorded_run
 
 STEP = timedelta(minutes=30)
+ECO_STEP = timedelta(minutes=60)
 
 UPSERT_BRIEFING_SQL = """
 INSERT INTO llm.briefings
@@ -50,11 +52,37 @@ ON CONFLICT (window_end) DO UPDATE SET
 """
 
 
-def window_for_tick(tick: datetime) -> tuple[datetime, datetime]:
-    """The 30-minute UTC window that just ended before `tick`."""
+def window_for_tick(tick: datetime, *, mode: str = "normal") -> tuple[datetime, datetime] | None:
+    """The 30-min (normal) or 60-min (eco) UTC window ending before `tick`, or None if skipped.
+
+    In eco mode (`ops.carbon_mode`, ADR-0006), the :31 tick is skipped so briefings run hourly
+    at :01 over the previous 60 minutes.
+    """
     utc = tick.astimezone(UTC)
     floored = utc.replace(minute=(utc.minute // 30) * 30, second=0, microsecond=0)
+    if mode == "eco":
+        if floored.minute != 0:
+            return None
+        return floored - ECO_STEP, floored
     return floored - STEP, floored
+
+
+def current_carbon_mode(settings: JobsSettings) -> str:
+    """Latest mode from `ops.carbon_mode`, failing safe to `'normal'` when unreadable."""
+    try:
+        with psycopg.connect(
+            host=settings.jobs_db_host,
+            user="jobs",
+            dbname="airspace",
+            password=settings.jobs_password.get_secret_value(),
+            connect_timeout=5,
+        ) as conn:
+            row = conn.execute(
+                "SELECT mode FROM ops.carbon_mode ORDER BY since DESC LIMIT 1"
+            ).fetchone()
+        return str(row[0]) if row else "normal"
+    except Exception:
+        return "normal"
 
 
 def run_briefing(
@@ -100,7 +128,9 @@ def llm_briefing_op(context: OpExecutionContext, config: BriefingWindow) -> None
         start = datetime.fromisoformat(config.window_start).astimezone(UTC)
         end = tick.astimezone(UTC)
     else:
-        start, end = window_for_tick(tick)
+        span = window_for_tick(tick)
+        assert span is not None
+        start, end = span
 
     settings = JobsSettings()
     api_key = settings.llm_api_key.get_secret_value().strip() if settings.llm_api_key else ""
@@ -139,9 +169,23 @@ def llm_briefing() -> None:
     execution_timezone="UTC",
     default_status=DefaultScheduleStatus.RUNNING,
 )
-def llm_briefing_schedule(context: ScheduleEvaluationContext) -> RunRequest:
+def llm_briefing_schedule(context: ScheduleEvaluationContext) -> RunRequest | SkipReason:
     tick = (context.scheduled_execution_time or datetime.now(UTC)).astimezone(UTC)
+    mode = current_carbon_mode(JobsSettings())
+    span = window_for_tick(tick, mode=mode)
+    if span is None:
+        return SkipReason("eco mode: airspace briefings run every 60 min (ADR-0006)")
+    start, end = span
     return RunRequest(
-        run_key=tick.isoformat(),
-        run_config={"ops": {"llm_briefing_op": {"config": {"window_end": tick.isoformat()}}}},
+        run_key=end.isoformat(),
+        run_config={
+            "ops": {
+                "llm_briefing_op": {
+                    "config": {
+                        "window_start": start.isoformat(),
+                        "window_end": end.isoformat(),
+                    }
+                }
+            }
+        },
     )

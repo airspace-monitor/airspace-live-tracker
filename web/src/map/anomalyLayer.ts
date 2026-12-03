@@ -2,8 +2,9 @@ import { PolygonLayer } from '@deck.gl/layers'
 import { cellToBoundary } from 'h3-js'
 import type { AnomalyCell } from '../api/types'
 
-const HIGH: [number, number, number] = [214, 69, 69]
-const LOW: [number, number, number] = [74, 144, 226]
+// Matches --anom-high (#c49bff) and --anom-low (#3d6fd9) in docs/08-frontend.md.
+const HIGH: [number, number, number] = [196, 155, 255]
+const LOW: [number, number, number] = [61, 111, 217]
 
 export function anomalyColor(cell: AnomalyCell): [number, number, number, number] {
   const [r, g, b] = cell.direction === 'high' ? HIGH : LOW

@@ -6,6 +6,7 @@ interface BottomSheetProps {
   active: TabId
   onChange: (tab: TabId) => void
   onLocate?: (lon: number, lat: number) => void
+  onSelectAircraft?: (icao24: string) => void
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
 }
@@ -15,6 +16,7 @@ export function BottomSheet({
   active,
   onChange,
   onLocate,
+  onSelectAircraft,
   expanded,
   onExpandedChange,
 }: BottomSheetProps) {
@@ -39,7 +41,12 @@ export function BottomSheet({
       <Tabs active={active} onChange={onChange} idPrefix="sheet" />
 
       <div id="sheet-panels" className="min-h-0 flex-1" hidden={!expanded}>
-        <PanelStack active={active} idPrefix="sheet" onLocate={onLocate} />
+        <PanelStack
+          active={active}
+          idPrefix="sheet"
+          onLocate={onLocate}
+          onSelectAircraft={onSelectAircraft}
+        />
       </div>
     </section>
   )
