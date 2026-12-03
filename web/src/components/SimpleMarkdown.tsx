@@ -38,10 +38,28 @@ function renderInline(text: string): ReactNode[] {
   return parts
 }
 
+function isPipeRow(line: string): boolean {
+  return line.startsWith('|') && line.endsWith('|') && line.split('|').length >= 3
+}
+
+function isSeparatorRow(line: string): boolean {
+  if (!isPipeRow(line)) return false
+  const cells = line.slice(1, -1).split('|')
+  return cells.every((cell) => /^[\s:-]+$/.test(cell.trim()) && cell.includes('-'))
+}
+
+function splitPipeRow(line: string): string[] {
+  return line
+    .slice(1, -1)
+    .split('|')
+    .map((cell) => cell.trim())
+}
+
 export function SimpleMarkdown({ content }: { content: string }) {
   const lines = content.split(/\r?\n/)
   const blocks: ReactNode[] = []
   let listItems: string[] = []
+  let tableLines: string[] = []
   let blockKey = 0
 
   const flushList = () => {
@@ -56,12 +74,57 @@ export function SimpleMarkdown({ content }: { content: string }) {
     listItems = []
   }
 
+  const flushTable = () => {
+    if (tableLines.length === 0) return
+    const rows = tableLines.filter((line) => !isSeparatorRow(line)).map(splitPipeRow)
+    tableLines = []
+    if (rows.length === 0) return
+    const [header, ...body] = rows
+    blocks.push(
+      <div key={blockKey++} className="overflow-x-auto rounded border border-border">
+        <table className="w-full border-collapse text-left font-mono text-[11px]">
+          {header ? (
+            <thead className="bg-panel text-[10px] uppercase text-muted">
+              <tr>
+                {header.map((cell, idx) => (
+                  <th key={idx} className="border-b border-border px-2 py-1 font-medium">
+                    {renderInline(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          ) : null}
+          {body.length > 0 ? (
+            <tbody className="divide-y divide-border/60 text-text">
+              {body.map((row, rowIdx) => (
+                <tr key={rowIdx}>
+                  {row.map((cell, cellIdx) => (
+                    <td key={cellIdx} className="whitespace-nowrap px-2 py-1">
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ) : null}
+        </table>
+      </div>,
+    )
+  }
+
   for (const rawLine of lines) {
     const line = rawLine.trim()
     if (!line) {
       flushList()
+      flushTable()
       continue
     }
+    if (isPipeRow(line)) {
+      flushList()
+      tableLines.push(line)
+      continue
+    }
+    flushTable()
     if (line.startsWith('- ') || line.startsWith('* ')) {
       listItems.push(line.slice(2).trim())
       continue
@@ -83,6 +146,7 @@ export function SimpleMarkdown({ content }: { content: string }) {
     }
   }
   flushList()
+  flushTable()
 
   return <div className="space-y-2">{blocks}</div>
 }
