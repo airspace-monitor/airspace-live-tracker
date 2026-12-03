@@ -6,7 +6,7 @@ import {
   matchesEventFilter,
   type EventFilterId,
 } from '../../lib/eventInfo'
-import { formatEventKind, formatDisplayTime } from '../../lib/format'
+import { formatDisplayDateTime, formatDisplayTime, formatEventKind } from '../../lib/format'
 import { squawkCodeFromKind } from '../../lib/squawks'
 import { AirportCode } from '../AirportCode'
 import { HoverTip } from '../HoverTip'
@@ -140,8 +140,12 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
                       kindLabel
                     )}
                   </span>
-                  <time dateTime={event.ts} className="ml-auto shrink-0 font-mono text-muted">
-                    {formatDisplayTime(event.ts)}
+                  <time
+                    dateTime={event.ts}
+                    title={formatDisplayTime(event.ts)}
+                    className="ml-auto shrink-0 font-mono normal-case text-muted"
+                  >
+                    {formatDisplayDateTime(event.ts)}
                   </time>
                 </div>
                 {hasLocation && onLocate ? (

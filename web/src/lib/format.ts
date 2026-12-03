@@ -14,6 +14,11 @@ const viennaShortTimeFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
   hour12: false,
 })
+const viennaDateFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+})
 const viennaZoneFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: DISPLAY_TIME_ZONE,
   timeZoneName: 'short',
@@ -48,6 +53,28 @@ export function formatDisplayTime(iso: string): string {
       .formatToParts(date)
       .find((part) => part.type === 'timeZoneName')?.value ?? 'CET'
   return `${viennaTimeFormat.format(date)} ${zone}`
+}
+
+/** "15:38 CET"; compact Vienna wall-clock time without seconds (for ETA estimates). */
+export function formatShortDisplayTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const zone =
+    viennaZoneFormat
+      .formatToParts(date)
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'CET'
+  return `${viennaShortTimeFormat.format(date)} ${zone}`
+}
+
+/** "03 Dec, 15:38 CET"; Vienna date and time for feeds and timestamps that span days. */
+export function formatDisplayDateTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const zone =
+    viennaZoneFormat
+      .formatToParts(date)
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'CET'
+  return `${viennaDateFormat.format(date)}, ${viennaShortTimeFormat.format(date)} ${zone}`
 }
 
 /** Compact p10–p90 arrival range in Vienna time, e.g. "14:19–14:25". */

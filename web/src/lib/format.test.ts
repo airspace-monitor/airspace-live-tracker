@@ -3,9 +3,11 @@ import {
   formatAge,
   formatAltitude,
   formatCount,
+  formatDisplayDateTime,
   formatDisplayTime,
   formatEtaCountdown,
   formatEventKind,
+  formatShortDisplayTime,
   formatSpeed,
   formatVerticalRate,
   snapshotAgeSeconds,
@@ -57,6 +59,11 @@ describe('formatDisplayTime', () => {
 
   it('returns invalid input unchanged', () => {
     expect(formatDisplayTime('nope')).toBe('nope')
+  })
+
+  it('formats compact time and date+time in Vienna zone', () => {
+    expect(formatShortDisplayTime('2026-11-18T16:58:30Z')).toBe('17:58 CET')
+    expect(formatDisplayDateTime('2026-11-18T16:58:30Z')).toBe('18 Nov, 17:58 CET')
   })
 })
 

@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/client'
 import { useBriefing } from '../../api/queries'
 import { useNow } from '../../hooks/useNow'
-import { formatDisplayTime } from '../../lib/format'
+import { formatDisplayDateTime } from '../../lib/format'
 import { SimpleMarkdown } from '../SimpleMarkdown'
 
 function formatCountdown(nextAt: string, nowMs: number): string {
@@ -56,7 +56,7 @@ export function BriefingPanel() {
         <article className="space-y-3 rounded-lg border border-border bg-bg/40 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 font-mono text-[10px] text-muted">
             <span>
-              generated {formatDisplayTime(data.generated_at)} · {data.model}
+              generated {formatDisplayDateTime(data.generated_at)} · {data.model}
             </span>
             <span className="text-accent">{formatCountdown(data.next_at, now)}</span>
           </div>
