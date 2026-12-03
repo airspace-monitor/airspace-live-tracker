@@ -115,7 +115,11 @@ def run_live(
     matched = 0
     for item in questions:
         ref_sql = validate_sql(str(item["reference_sql"]))
-        expected = runner.run_readonly(wrap_limit(ref_sql))
+        try:
+            expected = runner.run_readonly(wrap_limit(ref_sql))
+        except Exception as exc:
+            details.append({"id": item["id"], "passed": False, "error": f"reference_sql: {exc}"})
+            continue
         expected_rows = _normalise_rows([list(r) for r in expected.rows])
         try:
             res = answer_question(
@@ -176,7 +180,7 @@ def main() -> None:
             dsn=dsn,
             base_url=os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1"),
             api_key=api_key,
-            model=os.environ.get("LLM_MODEL_CHAT", "llama-3.3-70b-versatile"),
+            model=os.environ.get("LLM_MODEL_CHAT", "openai/gpt-oss-120b"),
             min_accuracy=args.min_accuracy,
         )
 

@@ -234,3 +234,18 @@ def test_offline_eval_passes_all_golden_and_briefing_fixtures() -> None:
     assert report["reference_sql_valid"] == 30
     assert report["briefing_fixtures"] == 10
     assert report["briefing_failures"] == []
+
+
+def test_check_numbers_rejects_empty_draft() -> None:
+    ok, bad = check_numbers("   ", {"aircraft_now": 100})
+    assert ok is False
+    assert bad == ["<empty>"]
+
+
+def test_check_numbers_handles_unicode_thousands_space_and_minus() -> None:
+    ok, bad = check_numbers(
+        "Tracking 9\u202f876 aircraft (\u201117.9\u202f% vs typical).",
+        {"aircraft_now": 9876, "vs_typical_pct": -17.9},
+    )
+    assert ok is True
+    assert bad == []

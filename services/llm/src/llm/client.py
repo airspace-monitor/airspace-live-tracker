@@ -1,6 +1,6 @@
 """Provider-agnostic OpenAI-compatible chat completions client (docs/07-llm.md).
 
-Defaults to Groq's free tier (`https://api.groq.com/openai/v1`, `llama-3.3-70b-versatile`),
+Defaults to Groq's free tier (`https://api.groq.com/openai/v1`, `openai/gpt-oss-120b`),
 and works unchanged with any OpenAI-compatible endpoint (Groq, Google Gemini OpenAI compat,
 OpenRouter, Ollama, OpenAI) via `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL_*`.
 """

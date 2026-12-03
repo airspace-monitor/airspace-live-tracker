@@ -24,6 +24,8 @@ TARGET_AIRPORTS = ("LOWW", "LZIB", "LHBP")
 # and not parts of ISO dates like 2026-11-03 or HH:MM times handled separately).
 _TIME_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?Z?\b")
 _ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?Z?)?\b")
+_THOUSANDS_SPACE_RE = re.compile(r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}\b)")
+_UNICODE_MINUS_RE = re.compile(r"[\u2212\u2011\u2013](?=\d)")
 _NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_.-])[+-]?\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9_])")
 _FACT_STRING_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[+-]?\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9_])")
 
@@ -105,10 +107,16 @@ def check_numbers(text: str, facts: Mapping[str, Any]) -> tuple[bool, list[str]]
     - ignores ISO dates and `HH:MM`/`HH:MMZ` times that appear in `facts`;
     - strips thousands separators, `%` and `+` before numeric comparison.
     """
+    if not text or not text.strip():
+        return False, ["<empty>"]
     fact_numbers, fact_times = _extract_fact_numbers_and_times(facts)
 
+    # Normalise Unicode thousands spaces (e.g. U+202F in "9 876") and Unicode minus signs.
+    normalised = _THOUSANDS_SPACE_RE.sub("", text)
+    normalised = _UNICODE_MINUS_RE.sub("-", normalised)
+
     # Remove ISO dates first, then check every HH:MM(Z) time against `fact_times`.
-    scrubbed = _ISO_DATE_RE.sub(" ", text)
+    scrubbed = _ISO_DATE_RE.sub(" ", normalised)
     unmatched: list[str] = []
 
     def _check_time(match: re.Match[str]) -> str:
@@ -363,7 +371,7 @@ def generate_briefing(
             {"role": "user", "content": user_message},
         ],
         temperature=0.2,
-        max_tokens=450,
+        max_tokens=2048,
     )
     passed, unmatched = check_numbers(completion.content, facts)
     return BriefingDraft(

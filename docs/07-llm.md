@@ -1,7 +1,7 @@
 # 07 · LLM layer
 
 Provider: provider-agnostic **OpenAI-compatible Chat Completions API** (`services/llm/src/llm/client.py`, using `httpx`).
-- Default configuration: **Groq free tier** (`LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL_BRIEFING=llama-3.3-70b-versatile`, `LLM_MODEL_CHAT=llama-3.3-70b-versatile`). Model ids and base URL live in config (`libs/airspace_common/settings.py`), so switching to Google Gemini's OpenAI-compatible endpoint, OpenRouter, Ollama, or OpenAI/Anthropic requires only env-var changes.
+- Default configuration: **Groq free tier** (`LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL_BRIEFING=openai/gpt-oss-120b`, `LLM_MODEL_CHAT=openai/gpt-oss-120b`). Model ids and base URL live in config (`libs/airspace_common/settings.py`), so switching to Google Gemini's OpenAI-compatible endpoint, OpenRouter, Ollama, or OpenAI/Anthropic requires only env-var changes.
 - When `LLM_API_KEY` is unset, `llm_briefing` skips generation cleanly and `POST /chat` returns `503 chat_unavailable` without affecting the live map or pipelines.
 - Prompts are versioned files in `services/llm/src/llm/prompts/` (e.g. `briefing_v1.md`, `chat_v1.md`); the version is stored with every briefing.
 - Spend / quota control: per-IP rolling-hour limit (10/hour) and global daily chat cap (200/day, [05](05-api-contract.md#post-chat)).

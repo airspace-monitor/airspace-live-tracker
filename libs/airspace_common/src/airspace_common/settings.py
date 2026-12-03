@@ -56,7 +56,7 @@ class ApiSettings(BaseSettings):
     llm_readonly_database_url: SecretStr | None = None
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: SecretStr | None = None
-    llm_model_chat: str = "llama-3.3-70b-versatile"
+    llm_model_chat: str = "openai/gpt-oss-120b"
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
     chat_per_ip_per_hour: int = Field(default=10, gt=0)
     chat_daily_cap: int = Field(default=200, gt=0)
@@ -125,7 +125,7 @@ class JobsSettings(BaseSettings):
     # M5 airspace briefing (docs/07-llm.md). Unset LLM_API_KEY skips generation cleanly.
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: SecretStr | None = None
-    llm_model_briefing: str = "llama-3.3-70b-versatile"
+    llm_model_briefing: str = "openai/gpt-oss-120b"
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
 
