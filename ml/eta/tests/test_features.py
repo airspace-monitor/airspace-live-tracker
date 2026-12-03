@@ -66,6 +66,24 @@ def test_inbound_candidate_needs_track_radius_and_descent_or_low_altitude() -> N
         recent_vertical_rates=(-3,),
         baro_altitude_m=5000,
     )
+    # Low altitude far from the airport (e.g. landing at another airport) is rejected.
+    assert not is_inbound_candidate(
+        on_ground=False,
+        distance=100,
+        track_deg=90,
+        bearing=90,
+        recent_vertical_rates=(-3,),
+        baro_altitude_m=800,
+    )
+    # Low altitude inside 50 km (final approach) is allowed.
+    assert is_inbound_candidate(
+        on_ground=False,
+        distance=20,
+        track_deg=90,
+        bearing=90,
+        recent_vertical_rates=(-3,),
+        baro_altitude_m=800,
+    )
 
 
 def test_height_qnh_and_wind_component() -> None:

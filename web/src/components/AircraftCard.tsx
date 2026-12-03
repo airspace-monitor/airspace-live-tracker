@@ -162,7 +162,7 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
                 <HoverTip
                   title="Arrival time estimate (p50 & p10–p90)"
                   body="Predicted by a conformal-calibrated LightGBM model for inbound approaches to VIE, BTS, and BUD. 80% of landings fall inside the p10–p90 range."
-                  detail="Computed for aircraft within 400 km, pointed within 30° of the airport, and descending or below 7,000 m."
+                  detail="Computed for aircraft within 150 km, pointed within 30° of the airport, descending or below 7,000 m, and above the approach altitude floor beyond 50 km."
                   width={264}
                   className="text-[10px] text-muted"
                 >
