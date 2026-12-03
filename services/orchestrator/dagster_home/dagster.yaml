@@ -21,6 +21,18 @@ concurrency:
   runs:
     max_concurrent_runs: 2
 
+# A run whose process dies (dagster-code restarted by a deploy, OOM) would otherwise stay STARTED
+# forever and hold one of the two slots; two such runs stopped every job from 2026-12-02 21:32
+# to 12-03 15:10 UTC. The daemon checks run workers and fails dead or stuck runs. The default
+# launcher cannot resume runs, and the longest job (flights_rebuild over 7 days) stays far
+# below the runtime limit.
+run_monitoring:
+  enabled: true
+  start_timeout_seconds: 300
+  max_runtime_seconds: 21600
+  max_resume_run_attempts: 0
+  poll_interval_seconds: 120
+
 retention:
   schedule:
     purge_after_days: 30

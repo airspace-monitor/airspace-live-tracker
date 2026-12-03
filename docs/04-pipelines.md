@@ -131,6 +131,8 @@ ETAs exist only for flights that already have a `flight_id`, so a new flight get
 
 Every job takes an explicit `[window_start, window_end)`, writes one `ops.job_runs` row, and is idempotent for that window. Scheduled runs derive the window from the schedule tick as listed.
 
+At most 2 runs execute at once; further runs queue. Dagster run monitoring (`dagster_home/dagster.yaml`) fails a run whose process has died (for example when a deploy restarts dagster-code) or that runs longer than 6 h, so a dead run never holds a slot. Without it, two dead runs held both slots from 2026-12-02 21:32 to 12-03 15:10 UTC and nothing ran.
+
 Each run is measured with CodeCarbon in process mode (MK.5, [ADR-0006](adr/0006-carbon-aware-operations.md#4-measurement-codecarbon-energy--our-signal)): `energy_kwh` is the process's CPU load × `CARBON_WATTS_PER_CORE` (3.125 W, Ampere Altra) × cores plus CodeCarbon's memory estimate, and `gco2e` is that × the latest `ops.carbon_readings` intensity (at most 15 min old) when the run ends. Failed runs are measured too; a measurement that fails leaves the columns NULL and never fails the run.
 
 | Job | Schedule (UTC) | Window | Reads | Writes |
