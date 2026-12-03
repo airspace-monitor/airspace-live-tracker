@@ -36,39 +36,72 @@ There is no ground-truth label for unusual airspace traffic ([06-ml.md](../../do
 2. **Qualitative real-event log (`ml/anomaly/qualitative_events.sql`):**
    - Pulls live `anomaly_start`/`anomaly_end` clusters joined with country (`ref.h3_r4_country`) and concurrent target-airport `core.metar` weather to cross-check major clusters against real storms, closures or OpenSky receiver outages.
 
-### Production hold-out run (pending VM extract)
+### Production hold-out run — 2026-12-03
 
-Run on the VM once at least 35 days of `agg.traffic_h3_15m` exist:
+Evaluated on the full 35-day production extract (`2026-10-29T00:00Z` to `2026-12-03T00:00Z`):
+28-day leak-free baseline (`2026-10-29` → `2026-11-26`, `3,737,737` entries, `1,386,074` mature
+with `n_weeks >= 3`) evaluated on the 7-day hold-out (`2026-11-26` → `2026-12-03`, `670 / 672`
+covered 15-minute buckets = 99.7% coverage).
 
-```bash
-psql "$DATABASE_URL" -v window_start=2026-10-29T00:00:00Z -v window_end=2026-12-03T00:00:00Z \
-  -f ml/anomaly/extract_window.sql > /tmp/anomaly_traffic.csv
-psql "$DATABASE_URL" -v window_start=2026-10-29T00:00:00Z -v window_end=2026-12-03T00:00:00Z \
-  -f ml/anomaly/extract_coverage.sql > /tmp/anomaly_coverage.csv
-uv run python -m ml.anomaly.holdout_eval \
-  --traffic /tmp/anomaly_traffic.csv \
-  --coverage /tmp/anomaly_coverage.csv \
-  --holdout-start 2026-11-26T00:00:00Z \
-  --holdout-end 2026-12-03T00:00:00Z \
-  --output /tmp/anomaly_holdout_metrics.json
+#### Ordinary-week alert rate (unmodified real traffic)
 
-psql "$DATABASE_URL" -v window_start=2026-11-26T00:00:00Z -v window_end=2026-12-03T00:00:00Z \
-  -f ml/anomaly/qualitative_events.sql > /tmp/anomaly_events.csv
-```
+| Metric | Value |
+|---|---:|
+| Hold-out window | 2026-11-26 to 2026-12-03 (7.0 days, 670 buckets) |
+| Total flags (global) | 57,443 (**8,206.1 / day**) |
+| Persistent flags (global) | 16,820 (**2,402.9 / day**) |
+| High persistent flags | 1,659.1 / day |
+| Low persistent flags | 743.7 / day (incl. 391 empty-cell `observed = 0` flags) |
+| Europe `anomaly_start` events | 1,751 (**250.1 / day**) |
 
-> **Note on earlier 2026-12-01 calibration run:** The initial check (`ml/anomaly/synthetic_eval.py`) simulated normal traffic within `±1 MAD` of 2,000 sampled baselines over a 4-step loop and gave precision/recall = 1.00. Because `±1 MAD` caps `|z| <= 0.67`, non-injected false positives were mathematically impossible. Those numbers must **not** be quoted as production performance; `holdout_eval.py` replaces that check.
+#### Real-background synthetic injection (±30–80%, 1–3 h episodes)
+
+Injected 40–60 disjoint 1–3 h (4–12 consecutive 15-minute bucket) episodes directly onto the real
+hold-out observations. Strict precision treats all 16,820 real background persistent flags as false
+positives; background-adjusted precision measures only newly triggered false positives outside the
+injected episodes.
+
+| Scenario | Direction | Magnitude | Injected persistent | True positives | Recall | Strict precision | Bg-adjusted precision |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `high_30pct` | high | +30% | 302 | 11 | 0.036 | 0.0007 | 1.000 |
+| `high_60pct` | high | +60% | 274 | 26 | 0.095 | 0.0015 | 1.000 |
+| `high_80pct` | high | +80% | 268 | 9 | 0.034 | 0.0005 | 0.818 |
+| `low_40pct` | low | −40% | 261 | 19 | 0.073 | 0.0011 | 1.000 |
+| `low_60pct` | low | −60% | 266 | 49 | 0.184 | 0.0029 | 0.980 |
+| `low_80pct` | low | −80% | 261 | 50 | 0.192 | 0.0030 | 0.962 |
+| `mixed_30_80pct` | both | ±30–80% | 399 | 40 | 0.100 | 0.0024 | 1.000 |
+
+**Interpretation:**
+- Background alert volume is high (~250 Europe `anomaly_start` events/day) because only 37% of
+  `(cell, hour_of_week)` entries are mature (`n_weeks >= 3`), `MAD` frequently collapses to `0` on
+  quieter/overnight cells (so the `0.05` floor turns 2–4 aircraft into `z = +40σ` to `+88σ`), and
+  traffic counts are right-skewed so symmetric `±3σ` flags the upper tail >2× more than the lower
+  tail.
+- Recall on ±30–80% shifts is modest (3.4%–19.2%) because `|z| >= 3` (`~4.45 × MAD`) requires a
+  >100% density swing on medium-variance cells; only low-variance busy corridors clear `3σ` on
+  ±60–80% changes.
+- These real numbers directly motivate Stretch S2 (STL / Isolation Forest with a tighter alert
+  budget) and supersede the earlier 2026-12-01 `synthetic_eval.py` check (which simulated noise
+  inside `±1 MAD`, making false positives impossible and giving artificial 1.00/1.00).
 
 ### Scorer fixes (2026-12-02)
 
 - Fixed an inverted weekday/weekend encoding in `_cold_start` (`orchestrator/anomalies.py`).
-- Added D18 empty-cell (`observed = 0`) scoring for baseline cells with `median_density >= 2.0` so cells going completely empty can be flagged as `low`.
-- Made bucket re-scoring idempotent by clearing prior `ml.anomalies` rows for that bucket inside the write transaction.
+- Added D18 empty-cell (`observed = 0`) scoring for baseline cells with `median_density >= 2.0` so
+  cells going completely empty can be flagged as `low`.
+- Made bucket re-scoring idempotent by clearing prior `ml.anomalies` rows for that bucket inside
+  the write transaction.
 
-### Qualitative event check (to be filled from `qualitative_events.sql`)
+### Qualitative event check (from `qualitative_events.sql`, 2026-12-01 → 2026-12-02)
 
-| UTC time | Region / H3 | Direction & z | Cluster cells | Concurrent METAR / cause | Assessment |
+| UTC time | Region / H3 | Direction & z | Cluster cells | Concurrent target METAR | Assessment |
 |---|---|---|---:|---|---|
-| _pending VM query_ | | | | | |
+| 2026-12-02 03:15Z | Paris / CDG, France (`841fb43ffffffff`, 49.09, 2.56) | high, `+74σ` | 1 | LOWW VFR, LZIB VFR, LHBP MVFR | Single-cell overnight `MAD = 0` spike (`3.7 / 0.05 = 74`); noise from 0.05 smoothing floor rather than a major disruption |
+| 2026-12-02 07:15Z–10:30Z | Romania & Black Sea (`841e567ffffffff`, `842d049ffffffff`) | high, `+40σ` to `+48σ` | 1 | **LOWW IFR**, **LZIB IFR/MVFR**, LHBP MVFR | Flagged during Central/Eastern Europe IFR morning; exact integer `z` (`40`, `48`) indicates `MAD = 0` corridor shift / receiver coverage change |
+| 2026-12-01 16:00Z–20:45Z | St. Petersburg, Russia (`8411061ffffffff`, `8411317ffffffff`, 59.79, 30.31) | high, `+60σ` | 1 | LOWW VFR, LZIB VFR, LHBP MVFR | Repeated `z = 60` (`3.0 / 0.05`) in sparse OpenSky coverage; likely volunteer receiver coming online rather than real traffic surge |
+| 2026-12-02 15:15Z | Switzerland (`841f9cbffffffff`, 46.52, 7.58) & Romania (`841eed7ffffffff`) | high, `+29.4σ` / `+40σ` | 2 | LOWW VFR, LZIB VFR, LHBP MVFR | Multi-cell (2-cell) afternoon clusters over Alpine/SE Europe en-route corridors |
+
+*(Reproduce with `ml/anomaly/extract_window.sql`, `extract_coverage.sql`, `qualitative_events.sql`, and `python -m ml.anomaly.holdout_eval`.)*
 
 ## Known limitations
 

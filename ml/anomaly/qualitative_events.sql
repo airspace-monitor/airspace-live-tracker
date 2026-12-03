@@ -18,7 +18,7 @@ SELECT e.event_id,
        to_hex(e.h3_r4) AS anchor_h3,
        round(e.lat::numeric, 3) AS lat,
        round(e.lon::numeric, 3) AS lon,
-       c.country_code,
+       c.iso_a2 AS country_code,
        co.name AS country_name,
        e.title,
        (
@@ -38,7 +38,7 @@ SELECT e.event_id,
        ) AS target_metar
 FROM core.events e
 LEFT JOIN ref.h3_r4_country c ON c.h3_r4 = e.h3_r4
-LEFT JOIN ref.countries co ON co.code = c.country_code
+LEFT JOIN ref.countries co ON co.iso_a2 = c.iso_a2
 WHERE e.kind IN ('anomaly_start', 'anomaly_end')
   AND e.ts >= :'window_start'::timestamptz
   AND e.ts < :'window_end'::timestamptz
