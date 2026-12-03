@@ -24,6 +24,7 @@ from airspace_common.timefmt import iso_z
 from api.models import (
     FIELDS,
     AircraftDetail,
+    AirportInfo,
     AnomalyBucket,
     Arrivals,
     BriefingRow,
@@ -298,6 +299,10 @@ async def _frame_for(store: Store, note: Notify) -> str | None:
     return None
 
 
+def _airport_payload(info: AirportInfo) -> dict[str, Any]:
+    return {"name": info.name, "iata": info.iata, "country": info.country}
+
+
 def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
     flight = None
     if detail.flight_id is not None:
@@ -328,7 +333,7 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
             "p90": iso_z(detail.eta.p90, "seconds"),
             "model_version": detail.eta.model_version,
         }
-    return {
+    payload: dict[str, Any] = {
         "icao24": detail.state.icao24,
         "callsign": detail.state.callsign,
         "registration": detail.registration,
@@ -340,10 +345,15 @@ def aircraft_payload(detail: AircraftDetail) -> dict[str, Any]:
         "destination": destination,
         "eta": eta,
     }
+    if detail.airports:
+        payload["airports"] = {
+            icao: _airport_payload(info) for icao, info in detail.airports.items()
+        }
+    return payload
 
 
 def arrivals_payload(arrivals: Arrivals) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "airport_icao": arrivals.airport_icao,
         "generated_at": iso_z(arrivals.generated_at, "seconds"),
         "flights": [
@@ -360,6 +370,11 @@ def arrivals_payload(arrivals: Arrivals) -> dict[str, Any]:
             for flight in arrivals.flights
         ],
     }
+    if arrivals.airports:
+        payload["airports"] = {
+            icao: _airport_payload(info) for icao, info in arrivals.airports.items()
+        }
+    return payload
 
 
 def anomalies_payload(anomalies: AnomalyBucket) -> dict[str, Any]:

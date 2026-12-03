@@ -123,12 +123,16 @@ export function advanceMotion(states: MotionAircraft[], now: number): MotionAirc
  * Merge a new snapshot into the animation state. Existing aircraft ease from
  * their current rendered position to the new dead-reckoned target; new ones
  * appear at the target; two missed snapshots start a 1.5 s fade-out.
+ *
+ * `now` is the monotonic animation clock (e.g. `performance.now()`), while
+ * `wallNow` is Unix epoch ms (`Date.now()`) to compare against `snapshotTimeMs`.
  */
 export function updateMotion(
   previous: MotionAircraft[],
   next: Aircraft[],
   snapshotTimeMs: number | null,
   now: number,
+  wallNow: number = now,
 ): MotionAircraft[] {
   const previousById = new Map(previous.map((state) => [state.icao24, state]))
   const seen = new Set<string>()
@@ -136,7 +140,7 @@ export function updateMotion(
 
   for (const row of next) {
     seen.add(row.icao24)
-    const [targetLon, targetLat] = targetPosition(row, snapshotTimeMs, now)
+    const [targetLon, targetLat] = targetPosition(row, snapshotTimeMs, wallNow)
     const existing = previousById.get(row.icao24)
 
     if (existing) {

@@ -1,12 +1,16 @@
 import { useAircraft } from '../api/queries'
+import { useNow } from '../hooks/useNow'
 import type { Aircraft } from '../lib/aircraft'
 import {
   formatDisplayTime,
+  formatEtaCountdown,
   formatFeet,
   formatKnots,
   formatTimeRange,
   formatVerticalRate,
 } from '../lib/format'
+import { AirportCode } from './AirportCode'
+import { HoverTip } from './HoverTip'
 
 interface AircraftCardProps {
   aircraft: Aircraft
@@ -15,11 +19,13 @@ interface AircraftCardProps {
 
 export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
   const { data, isPending, isError } = useAircraft(aircraft.icao24)
+  const now = useNow(15_000)
   const state = data?.last_state
   const callsign = data?.callsign ?? aircraft.callsign ?? aircraft.icao24.toUpperCase()
   const meta = [data?.typecode, data?.registration, data?.airline ?? data?.operator]
     .filter(Boolean)
     .join(' · ')
+  const etaCountdown = data?.eta ? formatEtaCountdown(data.eta.p50, now) : null
 
   return (
     <section
@@ -70,7 +76,13 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
 
       {data?.flight?.dep_icao ? (
         <p className="mt-2 text-[11px] text-muted">
-          From <span className="font-mono text-text">{data.flight.dep_icao}</span>
+          From{' '}
+          <AirportCode
+            icao={data.flight.dep_icao}
+            airports={data.airports}
+            showIndicator
+            className="text-text"
+          />
         </p>
       ) : null}
 
@@ -81,28 +93,47 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
               Likely destination
             </p>
             {data?.destination ? (
-              <span className="font-mono text-[9px] uppercase tracking-wider text-muted">
+              <HoverTip
+                title="Likely destination (estimate)"
+                body="Inferred purely from historical callsign-to-destination frequencies over the last 28 days (no position/heading check yet), so rare or reused callsigns can show 100% for a different route."
+                detail="Hover any airport code to see its full name and country."
+                detailLabel="Tip"
+                width={264}
+                className="font-mono text-[9px] uppercase tracking-wider text-muted"
+              >
                 estimate
-              </span>
+              </HoverTip>
             ) : null}
           </div>
           {data?.destination ? (
-            <ul className="mt-1 space-y-1">
-              {data.destination.candidates.slice(0, 3).map((candidate) => (
-                <li key={candidate.icao} className="flex items-center gap-2 text-[11px]">
-                  <span className="w-10 font-mono text-text">{candidate.icao}</span>
-                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-border">
-                    <span
-                      className="block h-full rounded-full bg-accent"
-                      style={{ width: `${Math.round(candidate.p * 100)}%` }}
-                    />
-                  </span>
-                  <span className="w-8 text-right font-mono text-[10px] text-muted">
-                    {Math.round(candidate.p * 100)}%
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="mt-1 space-y-1">
+                {data.destination.candidates.slice(0, 3).map((candidate) => (
+                  <li key={candidate.icao} className="flex items-center gap-2 text-[11px]">
+                    <span className="w-14 shrink-0">
+                      <AirportCode
+                        icao={candidate.icao}
+                        airports={data.airports}
+                        showIndicator
+                        className="text-text"
+                      />
+                    </span>
+                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+                      <span
+                        className="block h-full rounded-full bg-accent"
+                        style={{ width: `${Math.round(candidate.p * 100)}%` }}
+                      />
+                    </span>
+                    <span className="w-8 text-right font-mono text-[10px] text-muted">
+                      {Math.round(candidate.p * 100)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-[10px] leading-snug text-muted">
+                Based on 28-day callsign history only (no heading check).
+              </p>
+            </>
           ) : (
             <p className="mt-0.5 text-[11px] text-muted">
               {data ? 'No route history for this callsign' : 'Estimate unavailable'}
@@ -114,12 +145,30 @@ export function AircraftCard({ aircraft, onClose }: AircraftCardProps) {
           <p className="font-mono text-[9px] uppercase tracking-wider text-muted">ETA</p>
           {data?.eta ? (
             <div className="mt-0.5 font-mono text-[11px] text-text">
-              <p>
-                {formatDisplayTime(data.eta.p50)}{' '}
-                <span className="text-muted">to {data.eta.airport_icao}</span>
+              <p className="flex flex-wrap items-baseline gap-x-1.5">
+                <span>{formatDisplayTime(data.eta.p50)}</span>
+                {etaCountdown ? <span className="text-[10px] text-accent">{etaCountdown}</span> : null}
+                <span className="text-muted">
+                  to{' '}
+                  <AirportCode
+                    icao={data.eta.airport_icao}
+                    airports={data.airports}
+                    showIndicator
+                    className="text-muted"
+                  />
+                </span>
               </p>
               <p className="text-[10px] text-muted">
-                range {formatTimeRange(data.eta.p10, data.eta.p90)} · estimate
+                range {formatTimeRange(data.eta.p10, data.eta.p90)} ·{' '}
+                <HoverTip
+                  title="Arrival time estimate (p50 & p10–p90)"
+                  body="Predicted by a conformal-calibrated LightGBM model for inbound approaches to VIE, BTS, and BUD. 80% of landings fall inside the p10–p90 range."
+                  detail="Computed for aircraft within 400 km, pointed within 30° of the airport, and descending or below 7,000 m."
+                  width={264}
+                  className="text-[10px] text-muted"
+                >
+                  estimate
+                </HoverTip>
               </p>
             </div>
           ) : (

@@ -147,7 +147,13 @@ export default function MapPane({
     if (snapshotTime === lastSnapshotRef.current) return
     lastSnapshotRef.current = snapshotTime
     const snapshotTimeMs = Date.parse(snapshotTime)
-    motionRef.current = updateMotion(motionRef.current, aircraft, snapshotTimeMs, performance.now())
+    motionRef.current = updateMotion(
+      motionRef.current,
+      aircraft,
+      snapshotTimeMs,
+      performance.now(),
+      Date.now(),
+    )
     applyAircraft()
   }, [aircraft, data, applyAircraft])
 

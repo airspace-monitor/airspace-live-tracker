@@ -3,6 +3,7 @@ import {
   formatAge,
   formatCount,
   formatDisplayTime,
+  formatEtaCountdown,
   formatEventKind,
   formatFeet,
   formatKnots,
@@ -62,6 +63,21 @@ describe('formatDisplayTime', () => {
 describe('formatEventKind', () => {
   it('humanises snake_case kinds', () => {
     expect(formatEventKind('collector_gap')).toBe('collector gap')
+  })
+})
+
+describe('formatEtaCountdown', () => {
+  const now = Date.parse('2026-12-03T13:00:00Z')
+
+  it('formats minutes, hours and <1m', () => {
+    expect(formatEtaCountdown('2026-12-03T13:00:30Z', now)).toBe('<1m')
+    expect(formatEtaCountdown('2026-12-03T13:14:00Z', now)).toBe('in 14m')
+    expect(formatEtaCountdown('2026-12-03T14:05:00Z', now)).toBe('in 1h 05m')
+  })
+
+  it('returns null for past or invalid times', () => {
+    expect(formatEtaCountdown('2026-12-03T12:55:00Z', now)).toBeNull()
+    expect(formatEtaCountdown('bad', now)).toBeNull()
   })
 })
 

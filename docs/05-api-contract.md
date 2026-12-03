@@ -93,6 +93,7 @@ H3 ids are hex strings. Only flagged cells are returned. `baseline_kind = cold_s
 - One row per flight with an ETA prediction in the last 5 min, plus flights that landed (`arrived_at`) in the last 10 min.
 - `phase`: `landed` if `arrived_at` is set; else `approach` if `distance_km ≤ 30`; else `descent` if the latest `vrate_ms ≤ −2`; else `cruise`.
 - Sorted by `eta_p50`; landed flights last.
+- Both `GET /aircraft/{icao24}` and `GET /arrivals` also include an optional `airports` map (`{"LOWW": {"name": "...", "iata": "VIE", "country": "Austria"}}`) from `ref.airports` for the ICAO codes referenced in the response.
 
 ### `GET /events?limit=50&before_ts=<ISO>&before_id=<event_id>`
 

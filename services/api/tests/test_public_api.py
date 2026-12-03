@@ -14,6 +14,7 @@ from api.models import (
     AircraftDestination,
     AircraftDetail,
     AircraftEta,
+    AirportInfo,
     AnomalyBucket,
     AnomalyCell,
     ArrivalFlight,
@@ -423,6 +424,22 @@ def test_aircraft_card_includes_eta(client: TestClient, store: FakeStore) -> Non
     assert body["eta"]["airport_icao"] == "LOWW"
     assert body["eta"]["p50"] == "2026-11-03T13:23:58Z"
     assert body["eta"]["model_version"] == "eta@local-test"
+
+
+def test_aircraft_card_includes_airport_metadata(client: TestClient, store: FakeStore) -> None:
+    assert store.aircraft_row is not None
+    store.aircraft_row = replace(
+        store.aircraft_row,
+        airports={
+            "LOWG": AirportInfo(icao="LOWG", name="Graz Airport", iata="GRZ", country="Austria"),
+        },
+    )
+
+    body = client.get("/api/v1/aircraft/4b1805").json()
+
+    assert body["airports"] == {
+        "LOWG": {"name": "Graz Airport", "iata": "GRZ", "country": "Austria"}
+    }
 
 
 def test_arrivals_returns_the_airport_board(client: TestClient, store: FakeStore) -> None:
