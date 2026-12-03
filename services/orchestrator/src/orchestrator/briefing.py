@@ -1,8 +1,9 @@
 """`llm_briefing` (docs/04-pipelines.md#p4--orchestrated-jobs, docs/07-llm.md#1--airspace-briefing).
 
-Every 30 minutes at :01 and :31 UTC:
-1. Extracts grounded airspace facts for the 30-minute window that just ended.
-2. Calls the configured OpenAI-compatible LLM (default: Groq free tier) with `briefing_v1`.
+Every hour at :01 UTC (every 2 hours in eco mode):
+1. Extracts grounded airspace facts for the 60-minute window that just ended.
+2. Calls the configured OpenAI-compatible LLM (default: Groq free tier `openai/gpt-oss-20b`) with
+   `briefing_v1`.
 3. Runs the deterministic number check (`pass` / `fail`).
 4. Upserts the briefing into `llm.briefings` keyed by `window_end` (idempotent).
 
@@ -31,8 +32,8 @@ from llm.briefing import BriefingDraft, extract_facts, generate_briefing
 from llm.client import LLMClient, OpenAICompatClient
 from orchestrator.job_runs import recorded_run
 
-STEP = timedelta(minutes=30)
-ECO_STEP = timedelta(minutes=60)
+STEP = timedelta(minutes=60)
+ECO_STEP = timedelta(minutes=120)
 
 UPSERT_BRIEFING_SQL = """
 INSERT INTO llm.briefings
@@ -53,15 +54,15 @@ ON CONFLICT (window_end) DO UPDATE SET
 
 
 def window_for_tick(tick: datetime, *, mode: str = "normal") -> tuple[datetime, datetime] | None:
-    """The 30-min (normal) or 60-min (eco) UTC window ending before `tick`, or None if skipped.
+    """The 60-min (normal) or 120-min (eco) UTC window ending before `tick`, or None if skipped.
 
-    In eco mode (`ops.carbon_mode`, ADR-0006), the :31 tick is skipped so briefings run hourly
-    at :01 over the previous 60 minutes.
+    In eco mode (`ops.carbon_mode`, ADR-0006), odd hours are skipped so briefings run every 2 hours
+    on even UTC hours over the previous 120 minutes.
     """
     utc = tick.astimezone(UTC)
-    floored = utc.replace(minute=(utc.minute // 30) * 30, second=0, microsecond=0)
+    floored = utc.replace(minute=0, second=0, microsecond=0)
     if mode == "eco":
-        if floored.minute != 0:
+        if floored.hour % 2 != 0:
             return None
         return floored - ECO_STEP, floored
     return floored - STEP, floored
@@ -158,14 +159,14 @@ def llm_briefing_op(context: OpExecutionContext, config: BriefingWindow) -> None
     )
 
 
-@job(description="Generate a grounded 30-minute airspace briefing into llm.briefings.")
+@job(description="Generate a grounded hourly airspace briefing into llm.briefings.")
 def llm_briefing() -> None:
     llm_briefing_op()
 
 
 @schedule(
     job=llm_briefing,
-    cron_schedule="1,31 * * * *",
+    cron_schedule="1 * * * *",
     execution_timezone="UTC",
     default_status=DefaultScheduleStatus.RUNNING,
 )
@@ -174,7 +175,7 @@ def llm_briefing_schedule(context: ScheduleEvaluationContext) -> RunRequest | Sk
     mode = current_carbon_mode(JobsSettings())
     span = window_for_tick(tick, mode=mode)
     if span is None:
-        return SkipReason("eco mode: airspace briefings run every 60 min (ADR-0006)")
+        return SkipReason("eco mode: airspace briefings run every 120 min (ADR-0006)")
     start, end = span
     return RunRequest(
         run_key=end.isoformat(),

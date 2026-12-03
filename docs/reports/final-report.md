@@ -179,7 +179,7 @@ All three core models have dedicated model cards, reproducible evaluation harnes
 
 To keep hosting costs at **€0/month** while remaining provider-agnostic, `services/llm` uses a thin OpenAI-compatible HTTP client (`OpenAICompatClient`) targeting Groq's free tier (`openai/gpt-oss-120b`), switchable to any OpenAI-compatible endpoint via env vars alone.
 
-1. **Airspace Briefing (`llm_briefing`, every 30 min / 60 min in eco mode):**
+1. **Airspace Briefing (`llm_briefing`, hourly / every 2 h in eco mode, `openai/gpt-oss-20b`):**
    - Extracts a structured facts JSON from Postgres (`aircraft_now`, `% vs typical`, top anomaly clusters with nearest airport/country, notable events, target-airport METARs, next-hour arrivals, worst DQ status).
    - Generates a concise briefing using versioned prompt `briefing_v1.md`, then runs a **deterministic number check (`check_numbers`)** that rejects empty drafts, normalizes Unicode spaces/hyphens (`U+202F`, `U+2011`), ignores identifiers (`AUA478`, `FL100`), and verifies every digit/timestamp appears in `facts`. Only `number_check = 'pass'` briefings are served via `GET /api/v1/briefing/latest`.
    - Verified on **10/10** valid fixtures (100% pass) and **10/10** hallucinated fixtures (100% caught) in CI.

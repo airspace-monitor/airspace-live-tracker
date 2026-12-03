@@ -386,5 +386,5 @@ def generate_briefing(
 
 
 def next_briefing_time(window_end: datetime) -> str:
-    """Next scheduled briefing timestamp (30 min after window_end + 1 min run offset)."""
-    return iso_z(window_end.astimezone(UTC) + timedelta(minutes=31), "seconds")
+    """Next scheduled briefing timestamp (1 hour after window_end + 1 min run offset)."""
+    return iso_z(window_end.astimezone(UTC) + timedelta(minutes=61), "seconds")

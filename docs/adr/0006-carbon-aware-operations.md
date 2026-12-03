@@ -46,7 +46,7 @@ flowchart LR
 - **Never deferred:** `collector_gap_check`, `flights_sessionizer`, `destination_inference`, `anomaly_scoring`, `metar_fetch`, `agg_backfill_refresh`, and the stream-worker. They are either the live path or feed it.
 - **Eco profile (`carbon-controller` pod).** A small Deployment with its own ServiceAccount. RBAC allows only `get` and `patch` on the HorizontalPodAutoscaler named `public-api`. In *dirty* mode it:
   - caps public-api autoscaling at 1 replica instead of 3;
-  - writes `mode = eco` to `ops.carbon_mode`. The Dagster schedules for non-urgent work read it and run less often: `llm_briefing` every 60 min instead of 30, `dq_checks` every 3 h instead of hourly.
+  - writes `mode = eco` to `ops.carbon_mode`. The Dagster schedules for non-urgent work read it and run less often: `llm_briefing` every 2 h instead of hourly, `dq_checks` every 3 h instead of hourly.
   
   In *normal* or *green* mode it restores the defaults. Ingest-api and the stream-worker are never touched.
 - **SLO guardrail.** The controller probes the live path every 30 s and records the results. If the public-api latency SLO is breached while in eco mode, it lifts the replica cap at once and records `reason = slo_guardrail`. The system stays in eco mode for the schedules.
