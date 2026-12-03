@@ -164,11 +164,11 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 
 | # | Task | Track | Status | Notes |
 |---|---|---|---|---|
-| M5.1 | `services/llm` client, versioned prompts, Anthropic spend limit $40/month | B | ⬜ | |
-| M5.2 | Briefing facts queries, `llm_briefing` job, number check, `/briefing/latest`, Briefing panel | B | ⬜ | |
-| M5.3 | `llm.v_*` views, `db/llm_views.md`, `llm_readonly` role | B | ⬜ | |
-| M5.4 | `POST /chat` with guardrails and limits; Ask panel | B | ⬜ | |
-| M5.5 | Golden set (30+), fixture database, `llm-eval.yml` (≥ 80%) | B | ⬜ | |
+| M5.1 | `services/llm` client, versioned prompts, free-tier OpenAI-compatible config | B | ✅ | Provider-agnostic `OpenAICompatClient` (`httpx`, default Groq free tier `llama-3.3-70b-versatile`), versioned `briefing_v1.md` and `chat_v1.md`, settings in `libs/airspace_common/settings.py` and `.env.example`; gracefully disabled when `LLM_API_KEY` is unset. |
+| M5.2 | Briefing facts queries, `llm_briefing` job, number check, `/briefing/latest`, Briefing panel | B | ✅ | Grounded SQL facts extractor + deterministic `check_numbers` in `llm.briefing`, Dagster job/schedule every 30 min (`1,31 * * * *`), `GET /api/v1/briefing/latest` serving only passing briefings, and `BriefingPanel.tsx` with Markdown + live countdown. |
+| M5.3 | `llm.v_*` views, `db/llm_views.md`, `llm_readonly` role | B | ✅ | Forward migration `20261203120000_llm_views.sql` creates all 6 views (`v_live_aircraft`, `v_flights`, `v_traffic_hourly`, `v_events`, `v_arrivals`, `v_weather`) with `SELECT` granted to `llm_readonly`; verified in `db/tests/test_schema.sql`; full schema + 11 examples in `db/llm_views.md`. |
+| M5.4 | `POST /chat` with guardrails and limits; Ask panel | B | ✅ | `sqlglot` AST allow-list (`llm.sql_guard`), dedicated `llm_readonly` pool (`BEGIN READ ONLY`, `5s` timeout, `LIMIT 200`, max 3 tool calls), rolling 10/h per-IP + 200/day global caps, `llm.chat_log` audit (no IPs), and interactive `AskPanel.tsx` with SQL disclosure + result table. |
+| M5.5 | Golden set (30), briefing fixtures (10), `llm-eval.yml` | B | ✅ | `services/llm/eval/golden.yaml` (30 questions), `briefing_fixtures.json` (10 fixtures), `run_eval.py` (offline CI mode + live execution-accuracy mode), and `.github/workflows/llm-eval.yml`. |
 
 ## MK · Cloud & carbon (weeks 4–6)
 

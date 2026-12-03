@@ -3,7 +3,7 @@ name = "airspace-live-tracker"
 version = "0.1.0"
 description = "Workspace root: installs every Python package for local development and CI."
 requires-python = ">=3.12,<3.13"
-dependencies = ["airspace-api", "airspace-carbon", "airspace-common", "airspace-collector", "airspace-ingest", "airspace-ml", "airspace-orchestrator", "airspace-stream"]
+dependencies = ["airspace-api", "airspace-carbon", "airspace-common", "airspace-collector", "airspace-ingest", "airspace-llm", "airspace-ml", "airspace-orchestrator", "airspace-stream"]
 
 [dependency-groups]
 dev = ["httpx>=0.28", "mypy>=1.13", "pytest>=8.3", "ruff>=0.8"]
@@ -17,12 +17,13 @@ airspace-carbon = { workspace = true }
 airspace-common = { workspace = true }
 airspace-collector = { workspace = true }
 airspace-ingest = { workspace = true }
+airspace-llm = { workspace = true }
 airspace-ml = { workspace = true }
 airspace-orchestrator = { workspace = true }
 airspace-stream = { workspace = true }
 
 [tool.uv.workspace]
-members = ["collector", "libs/airspace_common", "ml", "services/api", "services/carbon", "services/ingest", "services/orchestrator", "services/stream"]
+members = ["collector", "libs/airspace_common", "ml", "services/api", "services/carbon", "services/ingest", "services/llm", "services/orchestrator", "services/stream"]
 
 [tool.ruff]
 line-length = 100
@@ -32,7 +33,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["airspace_common", "api", "carbon", "collector", "ingest", "ml", "orchestrator", "stream"]
+known-first-party = ["airspace_common", "api", "carbon", "collector", "ingest", "llm", "ml", "orchestrator", "stream"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
@@ -46,6 +47,7 @@ testpaths = [
   "services/api/tests",
   "services/carbon/tests",
   "services/ingest/tests",
+  "services/llm/tests",
   "services/orchestrator/tests",
 ]
 

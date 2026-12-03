@@ -10,6 +10,7 @@ from orchestrator.aggregates import agg_backfill_refresh, agg_backfill_refresh_s
 from orchestrator.anomalies import anomaly_scoring, anomaly_scoring_schedule
 from orchestrator.backup import backup
 from orchestrator.baseline import baseline_recompute
+from orchestrator.briefing import llm_briefing, llm_briefing_schedule
 from orchestrator.carbon import carbon_readings_record, carbon_readings_record_schedule
 from orchestrator.carbon_sensor import carbon_deferral_sensor
 from orchestrator.destinations import (
@@ -42,6 +43,7 @@ defs = Definitions(
         flight_labels_merge,
         flights_rebuild,
         flights_sessionizer,
+        llm_briefing,
         metar_backfill,
         metar_fetch,
         ref_refresh,
@@ -58,6 +60,7 @@ defs = Definitions(
         dq_checks_schedule,
         flight_labels_merge_schedule,
         flights_sessionizer_schedule,
+        llm_briefing_schedule,
         metar_fetch_schedule,
         ref_refresh_schedule,
         train_eta_schedule,

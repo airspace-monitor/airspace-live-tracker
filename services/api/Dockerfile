@@ -6,18 +6,22 @@ ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1
 COPY pyproject.toml uv.lock .python-version ./
 # Every workspace member's pyproject.toml must exist for a frozen sync.
 COPY collector/pyproject.toml collector/pyproject.toml
+COPY ml/pyproject.toml ml/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY services/carbon/pyproject.toml services/carbon/pyproject.toml
 COPY services/ingest/pyproject.toml services/ingest/pyproject.toml
+COPY services/llm services/llm
 COPY services/orchestrator/pyproject.toml services/orchestrator/pyproject.toml
 COPY services/stream/pyproject.toml services/stream/pyproject.toml
 COPY libs libs
 COPY services/api services/api
+COPY db/llm_views.md db/llm_views.md
 RUN uv sync --frozen --no-dev --no-editable --package airspace-api
 
 FROM python:3.12-slim-bookworm
 RUN useradd --create-home --uid 10003 api
 COPY --from=build /app/.venv /app/.venv
+COPY --from=build /app/db/llm_views.md /app/db/llm_views.md
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER api
 EXPOSE 8001

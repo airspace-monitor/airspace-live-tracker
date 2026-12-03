@@ -69,6 +69,16 @@ spec:
             - name: RCLONE_CONFIG_R2_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: airspace-env, key: R2_SECRET_ACCESS_KEY }
+            # Optional M5 airspace briefing settings (docs/07-llm.md).
+            - name: LLM_BASE_URL
+              valueFrom:
+                secretKeyRef: { name: airspace-env, key: LLM_BASE_URL, optional: true }
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: airspace-env, key: LLM_API_KEY, optional: true }
+            - name: LLM_MODEL_BRIEFING
+              valueFrom:
+                secretKeyRef: { name: airspace-env, key: LLM_MODEL_BRIEFING, optional: true }
           resources:
             # Runs (backup, aggregates) execute here, so it gets the most headroom.
             requests: { cpu: 200m, memory: 512Mi }

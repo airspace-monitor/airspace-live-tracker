@@ -129,8 +129,14 @@ SELECT public.assert_denied('SELECT * FROM ops.collectors');
 SELECT public.assert_denied('INSERT INTO core.flights (flight_id, icao24, first_seen, last_seen, status, n_points) VALUES (gen_random_uuid(), $$x$$, now(), now(), $$active$$, 0)');
 RESET ROLE;
 
--- llm_readonly: nothing but llm.v_*
+-- llm_readonly: can query every llm.v_* view, nothing else
 SET ROLE llm_readonly;
+SELECT count(*) FROM llm.v_live_aircraft;
+SELECT count(*) FROM llm.v_flights;
+SELECT count(*) FROM llm.v_traffic_hourly;
+SELECT count(*) FROM llm.v_events;
+SELECT count(*) FROM llm.v_arrivals;
+SELECT count(*) FROM llm.v_weather;
 SELECT public.assert_denied('SELECT * FROM raw.state_vectors');
 SELECT public.assert_denied('SELECT * FROM llm.chat_log');
 SELECT public.assert_denied('SELECT * FROM ops.v_collectors');

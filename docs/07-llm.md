@@ -1,10 +1,10 @@
 # 07 · LLM layer
 
-Provider: Anthropic Claude API via the official Python SDK, client in `services/llm`.
-- Model: **Claude Haiku 5.5** (`claude-haiku-5-5`) for both features. Model ids live in config (`LLM_MODEL_BRIEFING`, `LLM_MODEL_CHAT`), not code.
-- Switching the chat to Claude Sonnet 5.5 (`claude-sonnet-5-5`) is allowed only if the CI eval with Haiku stays below 80%, and only after the daily chat cap is re-sized (Sonnet costs about 20× more per question).
-- Prompts are versioned files in `services/llm/prompts/` (e.g. `briefing_v3.md`); the version is stored with every output.
-- Spend control: per-IP and global chat caps ([05](05-api-contract.md#post-chat)) and an Anthropic console spend limit of $40/month.
+Provider: provider-agnostic **OpenAI-compatible Chat Completions API** (`services/llm/src/llm/client.py`, using `httpx`).
+- Default configuration: **Groq free tier** (`LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL_BRIEFING=llama-3.3-70b-versatile`, `LLM_MODEL_CHAT=llama-3.3-70b-versatile`). Model ids and base URL live in config (`libs/airspace_common/settings.py`), so switching to Google Gemini's OpenAI-compatible endpoint, OpenRouter, Ollama, or OpenAI/Anthropic requires only env-var changes.
+- When `LLM_API_KEY` is unset, `llm_briefing` skips generation cleanly and `POST /chat` returns `503 chat_unavailable` without affecting the live map or pipelines.
+- Prompts are versioned files in `services/llm/src/llm/prompts/` (e.g. `briefing_v1.md`, `chat_v1.md`); the version is stored with every briefing.
+- Spend / quota control: per-IP rolling-hour limit (10/hour) and global daily chat cap (200/day, [05](05-api-contract.md#post-chat)).
 
 ## 1 · Airspace briefing
 
@@ -83,11 +83,11 @@ A rejected query is returned to the model as a tool error with the reason, count
 
 ## 3 · Evaluation (CI)
 
-- `services/llm/eval/golden.yaml`: 30+ questions, each with a reference SQL or an expected-answer check. Examples:
+- `services/llm/eval/golden.yaml`: 30 questions spanning all six `llm.v_*` views, each with a reference SQL. Examples:
   - "How many aircraft are airborne over Austria right now?"
-  - "Busiest hour at LHBP yesterday?"
-  - "Any emergency squawks today?"
-- `llm-eval.yml` runs them against the fixture database (`db/seeds/fixture/`) and scores **execution accuracy** (the result set matches the reference SQL's result). The build fails below 80%.
-- Runs when any of these change: `services/llm/**`, `db/llm_views.md`, `db/migrations/**`, `db/seeds/fixture/**`.
-- Briefing eval: the number check above runs on 10 fixture facts files; any `fail` fails the build.
+  - "Which of LOWW, LZIB, or LHBP had the most arrivals yesterday (UTC)?"
+  - "List any go-arounds recorded in the last 24 hours."
+- `services/llm/eval/briefing_fixtures.json`: 10 fixture facts payloads with both valid and hallucinated-number drafts.
+- `llm-eval.yml` runs `services/llm/eval/run_eval.py --mode offline` on PRs touching `services/llm/**`, `db/llm_views.md`, `db/migrations/**`, or `db/seeds/fixture/**` (zero API keys needed in CI: verifies all 30 reference SQLs pass `sql_guard.validate_sql` and all 10 briefing fixtures pass/catch `check_numbers`).
+- Live execution-accuracy evaluation (`python services/llm/eval/run_eval.py --mode live`) runs the 30 golden questions against a database + `LLM_API_KEY` and scores execution accuracy (target ≥ 80%).
 - Results are uploaded as a GitHub Actions artifact (`llm-eval.json`) and summarised in the job summary. CI does not write to MLflow.

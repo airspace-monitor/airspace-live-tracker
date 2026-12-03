@@ -10,6 +10,7 @@ COPY ml/pyproject.toml ml/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY services/carbon/pyproject.toml services/carbon/pyproject.toml
 COPY services/ingest/pyproject.toml services/ingest/pyproject.toml
+COPY services/llm/pyproject.toml services/llm/pyproject.toml
 COPY services/orchestrator/pyproject.toml services/orchestrator/pyproject.toml
 COPY libs libs
 COPY ml ml

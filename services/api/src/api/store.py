@@ -14,6 +14,7 @@ from api.models import (
     AnomalyCell,
     ArrivalFlight,
     Arrivals,
+    BriefingRow,
     DestinationCandidate,
     EventRow,
     Snapshot,
@@ -21,6 +22,7 @@ from api.models import (
     Stats,
     TrackPoint,
 )
+from llm.chat import QueryResult
 
 # minLon, minLat, maxLon, maxLat
 Bbox = tuple[float, float, float, float]
@@ -195,6 +197,26 @@ SELECT event_id, ts, kind, severity, title, icao24, airport_icao, lon, lat
 FROM core.events WHERE event_id = %s
 """
 
+_LATEST_BRIEFING_SQL = """
+SELECT generated_at, window_end, model, content_md
+FROM llm.briefings
+WHERE number_check = 'pass'
+ORDER BY window_end DESC
+LIMIT 1
+"""
+
+_CHAT_COUNT_TODAY_SQL = """
+SELECT count(*)::int
+FROM llm.chat_log
+WHERE asked_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+"""
+
+_INSERT_CHAT_LOG_SQL = """
+INSERT INTO llm.chat_log
+  (asked_at, question, sql, row_count, answer_md, latency_ms, error, model)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+"""
+
 
 class Store(Protocol):
     """The read surface public-api needs; tests replace it with a fake."""
@@ -224,6 +246,23 @@ class Store(Protocol):
         ...
 
     def event(self, event_id: int) -> EventRow | None: ...
+
+    def latest_briefing(self) -> BriefingRow | None: ...
+
+    def chat_count_today(self) -> int: ...
+
+    def log_chat(
+        self,
+        *,
+        asked_at: datetime,
+        question: str,
+        sql: str | None,
+        row_count: int | None,
+        answer_md: str | None,
+        latency_ms: int,
+        error: str | None,
+        model: str,
+    ) -> None: ...
 
     def ping(self) -> None: ...
 
@@ -454,3 +493,60 @@ class PgStore:
         with self._pool.connection() as conn:
             row = conn.execute(_EVENT_SQL, (event_id,)).fetchone()
         return None if row is None else _event_row(row)
+
+    def latest_briefing(self) -> BriefingRow | None:
+        with self._pool.connection() as conn:
+            row = conn.execute(_LATEST_BRIEFING_SQL).fetchone()
+        if row is None:
+            return None
+        return BriefingRow(
+            generated_at=row[0],  # type: ignore[arg-type]
+            window_end=row[1],  # type: ignore[arg-type]
+            model=str(row[2]),
+            content_md=str(row[3]),
+        )
+
+    def chat_count_today(self) -> int:
+        with self._pool.connection() as conn:
+            row = conn.execute(_CHAT_COUNT_TODAY_SQL).fetchone()
+        return 0 if row is None or row[0] is None else int(row[0])
+
+    def log_chat(
+        self,
+        *,
+        asked_at: datetime,
+        question: str,
+        sql: str | None,
+        row_count: int | None,
+        answer_md: str | None,
+        latency_ms: int,
+        error: str | None,
+        model: str,
+    ) -> None:
+        with self._pool.connection() as conn:
+            conn.execute(
+                _INSERT_CHAT_LOG_SQL,
+                (asked_at, question, sql, row_count, answer_md, latency_ms, error, model),
+            )
+
+
+class PgLlmRunner:
+    """Dedicated `llm_readonly` connection pool for guarded text-to-SQL chat queries."""
+
+    def __init__(self, dsn: str) -> None:
+        self._pool = ConnectionPool(dsn, min_size=1, max_size=4, open=False)
+
+    def open(self) -> None:
+        self._pool.open()
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def run_readonly(self, wrapped_sql: str) -> QueryResult:
+        with self._pool.connection() as conn, conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY")
+            conn.execute("SET LOCAL statement_timeout = '5s'")
+            cur = conn.execute(wrapped_sql)
+            cols = tuple(desc.name for desc in (cur.description or ()))
+            rows = tuple(tuple(row) for row in cur.fetchall())
+        return QueryResult(columns=cols, rows=rows)

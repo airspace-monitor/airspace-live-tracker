@@ -1,0 +1,177 @@
+[
+  {
+    "id": "fixture_01_normal_busy",
+    "facts": {
+      "window": "2026-11-28T14:00Z/14:30Z",
+      "aircraft_now": 9412,
+      "vs_typical_pct": -4.1,
+      "top_anomalies": [
+        {"area": "near Munich (EDDM), Germany", "direction": "high", "z": 3.8, "persistent": true}
+      ],
+      "events": [
+        {"kind": "go_around", "airport": "LOWW", "callsign": "AUA478", "ts": "14:12Z", "title": "Go-around at LOWW (AUA478)"}
+      ],
+      "weather": {
+        "LOWW": "IFR, wind 300° 11.0 m/s gusting 18.0 m/s",
+        "LHBP": "VFR, wind 210° 4.5 m/s",
+        "LZIB": "MVFR, wind 290° 8.2 m/s"
+      },
+      "arrivals_next_hour": {"LOWW": 31, "LZIB": 3, "LHBP": 14},
+      "data_quality": "pass"
+    },
+    "good_draft": "Airspace currently tracks 9,412 airborne aircraft, 4.1% below typical levels for this hour.\n\n- **Central Europe arrivals:** Next-hour estimates show 31 arrivals for LOWW, 14 for LHBP, and 3 for LZIB.\n- **Unusual traffic:** Elevated traffic was flagged near Munich (EDDM), Germany (+3.8σ).\n- **Notable events:** A go-around involving AUA478 was recorded at LOWW at 14:12Z.\n- **Weather:** LOWW reports IFR with wind 300° at 11 m/s gusting 18 m/s; LHBP is VFR (wind 210° at 4.5 m/s); LZIB is MVFR (wind 290° at 8.2 m/s).",
+    "bad_draft": "Airspace tracks 9,412 airborne aircraft with 48 total Central Europe arrivals."
+  },
+  {
+    "id": "fixture_02_low_anomaly_gap",
+    "facts": {
+      "window": "2026-11-28T03:00Z/03:30Z",
+      "aircraft_now": 4820,
+      "vs_typical_pct": -12.4,
+      "top_anomalies": [
+        {"area": "near Prague (LKPR), Czechia", "direction": "low", "z": -4.2, "persistent": true}
+      ],
+      "events": [],
+      "weather": {"LOWW": "VFR", "LZIB": "VFR", "LHBP": "VFR"},
+      "arrivals_next_hour": {"LOWW": 4, "LZIB": 0, "LHBP": 2},
+      "data_quality": "pass"
+    },
+    "good_draft": "Overnight traffic stands at 4,820 airborne aircraft, 12.4% lower than typical.\n\n- **Central Europe arrivals:** Estimates show 4 arrivals into LOWW, 2 into LHBP, and 0 into LZIB.\n- **Unusual traffic:** Traffic near Prague (LKPR), Czechia is lower than usual (possibly a receiver coverage gap, -4.2σ).\n- **Notable events:** None reported.\n- **Weather:** LOWW, LZIB, and LHBP all report VFR.",
+    "bad_draft": "Overnight traffic stands at 4,820 aircraft across 5 quiet sectors."
+  },
+  {
+    "id": "fixture_03_quiet_clear",
+    "facts": {
+      "window": "2026-11-29T08:00Z/08:30Z",
+      "aircraft_now": 8105,
+      "vs_typical_pct": 1.8,
+      "top_anomalies": [],
+      "events": [],
+      "weather": {"LOWW": "VFR, 6.0 °C", "LZIB": "VFR, 5.5 °C", "LHBP": "VFR, 7.0 °C"},
+      "arrivals_next_hour": {"LOWW": 22, "LZIB": 1, "LHBP": 11},
+      "data_quality": "pass"
+    },
+    "good_draft": "Morning traffic is steady at 8,105 airborne aircraft (+1.8% vs typical).\n\n- **Central Europe arrivals:** 22 inbound to LOWW, 11 to LHBP, and 1 to LZIB.\n- **Unusual traffic:** No persistent clusters flagged.\n- **Notable events:** No alerts in this window.\n- **Weather:** VFR across LOWW (6 °C), LZIB (5.5 °C), and LHBP (7 °C).",
+    "bad_draft": "Morning traffic is up 2.5% at 8,105 airborne aircraft."
+  },
+  {
+    "id": "fixture_04_squawk_7700",
+    "facts": {
+      "window": "2026-11-29T16:00Z/16:30Z",
+      "aircraft_now": 11240,
+      "vs_typical_pct": 5.3,
+      "top_anomalies": [],
+      "events": [
+        {"kind": "squawk_7700", "callsign": "DLH4AB", "ts": "16:18Z", "title": "Squawk 7700 emergency (DLH4AB)"}
+      ],
+      "weather": {"LOWW": "MVFR", "LZIB": "MVFR", "LHBP": "VFR"},
+      "arrivals_next_hour": {"LOWW": 28, "LZIB": 2, "LHBP": 16},
+      "data_quality": "pass"
+    },
+    "good_draft": "Global airborne volume is 11,240 aircraft, 5.3% above typical levels.\n\n- **Central Europe arrivals:** 28 into LOWW, 16 into LHBP, and 2 into LZIB.\n- **Unusual traffic:** None flagged.\n- **Notable events:** DLH4AB triggered a squawk 7700 emergency at 16:18Z.\n- **Weather:** LOWW and LZIB report MVFR; LHBP is VFR.",
+    "bad_draft": "Global volume is 11,240 aircraft; DLH4AB declared emergency at 16:19Z."
+  },
+  {
+    "id": "fixture_05_dq_warn_gap",
+    "facts": {
+      "window": "2026-11-30T10:00Z/10:30Z",
+      "aircraft_now": 9850,
+      "vs_typical_pct": null,
+      "top_anomalies": [],
+      "events": [
+        {"kind": "collector_gap", "ts": "10:06Z", "title": "Collector gap on pi-daniel"}
+      ],
+      "weather": {"LOWW": "IFR, visibility 1800 m", "LZIB": "IFR, visibility 2200 m", "LHBP": "MVFR"},
+      "arrivals_next_hour": {"LOWW": 19, "LZIB": 2, "LHBP": 12},
+      "data_quality": "warn"
+    },
+    "good_draft": "Airspace currently shows 9,850 airborne aircraft; data quality is in warn status.\n\n- **Central Europe arrivals:** 19 inbound to LOWW, 12 to LHBP, and 2 to LZIB.\n- **Unusual traffic:** None flagged.\n- **Notable events:** A collector gap occurred at 10:06Z on pi-daniel.\n- **Weather:** LOWW is IFR with 1,800 m visibility, LZIB is IFR with 2,200 m visibility, and LHBP is MVFR.",
+    "bad_draft": "A 6-minute collector gap affected 9,850 aircraft."
+  },
+  {
+    "id": "fixture_06_rounded_decimals",
+    "facts": {
+      "window": "2026-11-30T12:00Z/12:30Z",
+      "aircraft_now": 10310,
+      "vs_typical_pct": -0.4,
+      "top_anomalies": [
+        {"area": "near Frankfurt (EDDF), Germany", "direction": "high", "z": 3.44, "persistent": true}
+      ],
+      "events": [],
+      "weather": {"LOWW": "VFR, wind 180° 6.4 m/s", "LZIB": "VFR", "LHBP": "VFR"},
+      "arrivals_next_hour": {"LOWW": 25, "LZIB": 4, "LHBP": 15},
+      "data_quality": "pass"
+    },
+    "good_draft": "Traffic is near normal at 10,310 airborne aircraft (0.4% below typical).\n\n- **Central Europe arrivals:** 25 for LOWW, 15 for LHBP, and 4 for LZIB.\n- **Unusual traffic:** Busy cluster near Frankfurt (EDDF), Germany (+3.4σ).\n- **Notable events:** None.\n- **Weather:** VFR at all airports; LOWW wind is 180° at 6.4 m/s.",
+    "bad_draft": "Traffic is 10,310 with +4.5σ near Frankfurt."
+  },
+  {
+    "id": "fixture_07_zero_arrivals",
+    "facts": {
+      "window": "2026-12-01T01:30Z/02:00Z",
+      "aircraft_now": 4120,
+      "vs_typical_pct": 0.0,
+      "top_anomalies": [],
+      "events": [],
+      "weather": {"LOWW": "VFR", "LZIB": "VFR", "LHBP": "VFR"},
+      "arrivals_next_hour": {"LOWW": 0, "LZIB": 0, "LHBP": 0},
+      "data_quality": "pass"
+    },
+    "good_draft": "Late-night traffic stands at 4,120 airborne aircraft (0% change vs typical).\n\n- **Central Europe arrivals:** 0 inbound estimates for LOWW, LZIB, and LHBP.\n- **Unusual traffic:** None.\n- **Notable events:** None.\n- **Weather:** VFR across LOWW, LZIB, and LHBP.",
+    "bad_draft": "Late-night traffic stands at 4,120 aircraft with 1 arrival expected."
+  },
+  {
+    "id": "fixture_08_multiple_anomalies",
+    "facts": {
+      "window": "2026-12-01T15:00Z/15:30Z",
+      "aircraft_now": 11890,
+      "vs_typical_pct": 7.6,
+      "top_anomalies": [
+        {"area": "near Zurich (LSZH), Switzerland", "direction": "high", "z": 4.9, "persistent": true},
+        {"area": "near Milan (LIMC), Italy", "direction": "low", "z": -3.5, "persistent": true}
+      ],
+      "events": [],
+      "weather": {"LOWW": "MVFR", "LZIB": "VFR", "LHBP": "VFR"},
+      "arrivals_next_hour": {"LOWW": 34, "LZIB": 5, "LHBP": 19},
+      "data_quality": "pass"
+    },
+    "good_draft": "Airborne traffic is elevated at 11,890 aircraft (+7.6% vs typical).\n\n- **Central Europe arrivals:** 34 into LOWW, 19 into LHBP, and 5 into LZIB.\n- **Unusual traffic:** Higher traffic near Zurich (LSZH), Switzerland (+4.9σ), and lower than usual (possibly a receiver coverage gap) near Milan (LIMC), Italy (-3.5σ).\n- **Notable events:** None.\n- **Weather:** LOWW reports MVFR; LZIB and LHBP are VFR.",
+    "bad_draft": "Elevated traffic across 2 anomalies totals 11,890 aircraft."
+  },
+  {
+    "id": "fixture_09_lifr_weather",
+    "facts": {
+      "window": "2026-12-02T06:00Z/06:30Z",
+      "aircraft_now": 7340,
+      "vs_typical_pct": -2.2,
+      "top_anomalies": [],
+      "events": [
+        {"kind": "go_around", "airport": "LHBP", "callsign": "WZZ219", "ts": "06:14Z", "title": "Go-around at LHBP (WZZ219)"}
+      ],
+      "weather": {
+        "LOWW": "LIFR, visibility 400 m",
+        "LZIB": "LIFR, visibility 500 m",
+        "LHBP": "IFR, visibility 1200 m"
+      },
+      "arrivals_next_hour": {"LOWW": 17, "LZIB": 1, "LHBP": 10},
+      "data_quality": "pass"
+    },
+    "good_draft": "Early-morning traffic sits at 7,340 airborne aircraft, 2.2% below typical.\n\n- **Central Europe arrivals:** 17 for LOWW, 10 for LHBP, and 1 for LZIB.\n- **Unusual traffic:** None flagged.\n- **Notable events:** Go-around by WZZ219 at LHBP at 06:14Z.\n- **Weather:** LOWW is LIFR (visibility 400 m), LZIB is LIFR (visibility 500 m), and LHBP is IFR (visibility 1,200 m).",
+    "bad_draft": "Fog reduced visibility to 300 m at LOWW during 7,340 flights."
+  },
+  {
+    "id": "fixture_10_empty_weather",
+    "facts": {
+      "window": "2026-12-02T18:00Z/18:30Z",
+      "aircraft_now": 10050,
+      "vs_typical_pct": 0.9,
+      "top_anomalies": [],
+      "events": [],
+      "weather": {},
+      "arrivals_next_hour": {"LOWW": 21, "LZIB": 2, "LHBP": 13},
+      "data_quality": "pass"
+    },
+    "good_draft": "Evening traffic tracks 10,050 airborne aircraft (+0.9% vs typical).\n\n- **Central Europe arrivals:** 21 inbound to LOWW, 13 to LHBP, and 2 to LZIB.\n- **Unusual traffic:** None flagged.\n- **Notable events:** None.\n- **Weather:** No recent METAR reports available for the target airports.",
+    "bad_draft": "Evening traffic tracks 10,050 aircraft with 100% normal coverage."
+  }
+]

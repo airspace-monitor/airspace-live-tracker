@@ -109,7 +109,7 @@ Ordered by `(ts, event_id)` descending. `limit` ∈ [1, 100]. For the next page 
 
 ### `GET /briefing/latest`
 
-`{"generated_at":"...", "window_end":"...", "model":"claude-haiku-5-5", "content_md":"...", "next_at":"..."}`. Only briefings with `number_check = 'pass'` are served; otherwise the previous passing one is returned.
+`{"generated_at":"...", "window_end":"...", "model":"llama-3.3-70b-versatile", "content_md":"...", "next_at":"..."}`. Only briefings with `number_check = 'pass'` are served; otherwise the previous passing one is returned.
 
 ### `POST /chat`
 

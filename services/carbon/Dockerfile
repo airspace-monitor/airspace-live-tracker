@@ -6,8 +6,10 @@ ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1
 COPY pyproject.toml uv.lock .python-version ./
 # Every workspace member's pyproject.toml must exist for a frozen sync.
 COPY collector/pyproject.toml collector/pyproject.toml
+COPY ml/pyproject.toml ml/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY services/ingest/pyproject.toml services/ingest/pyproject.toml
+COPY services/llm/pyproject.toml services/llm/pyproject.toml
 COPY services/orchestrator/pyproject.toml services/orchestrator/pyproject.toml
 COPY services/stream/pyproject.toml services/stream/pyproject.toml
 COPY libs libs

@@ -131,3 +131,21 @@ export interface AircraftDetail {
   destination: AircraftDestination | null
   eta: AircraftEta | null
 }
+
+/** `GET /briefing/latest` (docs/05-api-contract.md). */
+export interface Briefing {
+  generated_at: string
+  window_end: string
+  model: string
+  content_md: string
+  next_at: string
+}
+
+/** `POST /chat` (docs/05-api-contract.md). */
+export interface ChatResponse {
+  answer_md: string
+  sql: string | null
+  columns: string[]
+  rows: (string | number | boolean | null)[][]
+  latency_ms: number
+}

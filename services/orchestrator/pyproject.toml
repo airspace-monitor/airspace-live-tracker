@@ -5,6 +5,7 @@ description = "P4 orchestrator: Dagster jobs and schedules (docs/04-pipelines.md
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "airspace-common",
+  "airspace-llm",
   # events_rebuild reuses the stream-worker's detection.
   "airspace-stream",
   "codecarbon>=2.8",
@@ -20,6 +21,7 @@ dependencies = [
 
 [tool.uv.sources]
 airspace-common = { workspace = true }
+airspace-llm = { workspace = true }
 airspace-stream = { workspace = true }
 
 [build-system]
