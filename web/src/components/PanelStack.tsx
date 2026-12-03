@@ -19,7 +19,7 @@ export function PanelStack({ active, idPrefix, onLocate, onSelectAircraft }: Pan
           id={`${idPrefix}-panel-${tab.id}`}
           aria-labelledby={`${idPrefix}-tab-${tab.id}`}
           hidden={tab.id !== active}
-          className="p-4"
+          className={tab.id === 'ask' ? 'flex h-full flex-col p-4' : 'p-4'}
         >
           <PanelContent tab={tab.id} onLocate={onLocate} onSelectAircraft={onSelectAircraft} />
         </div>

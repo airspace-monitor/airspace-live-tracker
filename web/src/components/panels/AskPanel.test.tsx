@@ -37,6 +37,10 @@ describe('AskPanel', () => {
     })
     expect(screen.getByText('42')).toBeInTheDocument()
     expect(screen.getByText(/SELECT airline_name/)).toBeInTheDocument()
+    expect(screen.queryByText('Try asking')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(screen.getByText('Try asking')).toBeInTheDocument()
   })
 
   it('shows the rate-limit message on 429', async () => {
