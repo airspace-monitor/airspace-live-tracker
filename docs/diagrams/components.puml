@@ -17,17 +17,19 @@ package "Home" {
 }
 
 package "User's browser" {
-  component "Web app\n(React, MapLibre, deck.gl)" as web
+  component "Web app\n(React, MapLibre, deck.gl)" as web #C8E6C9
 }
 
-package "Oracle Cloud VM (Docker Compose)" {
+package "Oracle Cloud VM (k3s, namespace airspace)" {
   component "ingest-api\n(FastAPI)" as ingest #C8E6C9
   database "PostgreSQL\nTimescaleDB + PostGIS" as db #C8E6C9
-  component "public-api\n(FastAPI)" as api
-  component "stream-worker" as stream
-  component "Dagster\n(jobs, training)" as dagster
-  component "MLflow" as mlflow
-  component "Grafana" as grafana
+  component "public-api\n(FastAPI)" as api #C8E6C9
+  component "stream-worker" as stream #C8E6C9
+  component "Dagster\n(jobs, training)" as dagster #C8E6C9
+  component "MLflow" as mlflow #C8E6C9
+  component "Grafana" as grafana #C8E6C9
+  component "carbon-signal\n(simulated intensity)" as signal #C8E6C9
+  component "carbon-controller\n(eco mode, SLO probes)" as ctl #C8E6C9
 }
 
 opensky --> collector : positions, flight lists
@@ -47,9 +49,13 @@ dagster --> mlflow
 dagster --> llm : briefing
 dagster --> r2 : backups
 weather --> dagster
+ctl --> signal : intensity
+ctl --> api : HPA max replicas
+ctl --> db : mode, probes, energy
+dagster --> signal : deferral sensor
+stream --> mlflow : ETA champion
 
 legend right
-  |<#C8E6C9> Running now |
-  |<#F1F1F1> Planned |
+  |<#C8E6C9> Running (2026-12) |
 endlegend
 @enduml

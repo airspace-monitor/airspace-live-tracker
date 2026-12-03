@@ -58,7 +58,7 @@ The unusual-traffic model is shared: Track A builds the aggregates and baseline,
 | Hosting | Oracle Cloud Always Free, Contabo fallback ([ADR-0004](adr/0004-hosting-oracle-free-tier.md)) |
 | Runtime | Single-node k3s on the VM; the Pi stays a Docker edge node (decided 2026-11-22, [ADR-0005](adr/0005-single-node-k3s.md)) |
 | Carbon-aware behaviour | A simulated carbon signal; heavy jobs shift in time and services switch eco profiles; no moving work between nodes (decided 2026-11-22; [ADR-0006](adr/0006-carbon-aware-operations.md)) |
-| Chat limits | 10 questions/hour per IP, 200/day globally, $40/month Anthropic spend limit |
+| Chat limits | 10 questions/hour per IP, 200/day globally, Groq free-tier quota (no spend) |
 | Model tracking | MLflow stays private; results are public through Grafana and model cards |
 | Retraining | Only in Dagster on the server |
 

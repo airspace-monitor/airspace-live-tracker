@@ -48,7 +48,7 @@ Provider: provider-agnostic **OpenAI-compatible Chat Completions API** (`service
 sequenceDiagram
   participant U as Visitor
   participant A as public-api
-  participant C as Claude
+  participant C as LLM (Groq, OpenAI-compatible)
   participant D as Postgres (llm_readonly)
   U->>A: POST /chat {question}
   A->>A: limits: length, per-IP, daily cap

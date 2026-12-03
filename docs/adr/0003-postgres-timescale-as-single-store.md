@@ -17,3 +17,12 @@ One PostgreSQL 16 instance with TimescaleDB (hypertables, compression, continuou
   - ClickHouse: faster analytics, but a second system with weaker geospatial and relational support.
   - Kafka + a data lake: unjustified at this scale.
   - Managed cloud Postgres: monthly cost and no Timescale compression.
+
+## Sustainability
+- **One engine instead of several.** One Postgres process serves time series, geospatial queries, relational joins, Dagster and MLflow metadata. A ClickHouse + Postgres or Kafka + lake design would keep several always-on processes and their memory busy on the same VM for the same work.
+- **Store less, compute once.**
+  - Compression shrinks raw rows 2.9× (measured).
+  - 90-day retention bounds the disk.
+  - Continuous aggregates (`agg.traffic_h3_15m`) are refreshed incrementally instead of recomputing densities from raw rows for each anomaly run.
+  - Older history lives in Parquet on R2 and is read only when needed.
+- **Trade-off:** the compression policy costs CPU every 12 h, and a query on compressed chunks decompresses them. Expensive one-off queries are run in bounded, day-sized windows. An unbounded ETA extract was killed by the pod's memory limit on 2026-11-30, and the per-day extractor replaced it.
