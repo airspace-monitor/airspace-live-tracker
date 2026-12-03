@@ -1,4 +1,6 @@
+import csv
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import h3
 import pytest
@@ -8,6 +10,7 @@ from ml.anomaly.holdout_eval import (
     InjectionScenario,
     build_leak_free_baseline,
     evaluate_holdout,
+    evaluate_holdout_from_csvs,
     score_holdout,
 )
 
@@ -128,3 +131,48 @@ def test_evaluate_holdout_reports_real_background_false_positives_in_precision()
         # Because the real hold-out has 6 ordinary persistent flags, strict precision < 1.0!
         assert row["precision"] < 1.0
         assert row["background_adjusted_precision"] == 1.0
+
+
+def test_evaluate_holdout_from_csvs_matches_in_memory_evaluator(tmp_path: Path) -> None:
+    covered, traffic, start, end, _, _ = _synthetic_real_dataset()
+    scenarios = (
+        InjectionScenario(
+            "high_60pct", 0.60, 0.60, "high", episodes=2, min_buckets=4, max_buckets=4
+        ),
+        InjectionScenario(
+            "low_60pct", -0.60, -0.60, "low", episodes=2, min_buckets=4, max_buckets=4
+        ),
+    )
+
+    coverage_csv = tmp_path / "coverage.csv"
+    with coverage_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["bucket", "n_global_snapshots"])
+        for b in sorted(covered):
+            writer.writerow([b.isoformat(), 10])
+
+    traffic_csv = tmp_path / "traffic.csv"
+    with traffic_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["bucket", "h3_r4", "density"])
+        for b in sorted(traffic):
+            for cell, density in sorted(traffic[b].items()):
+                writer.writerow([b.isoformat(), cell, density])
+
+    expected = evaluate_holdout(
+        covered_buckets=covered,
+        traffic_by_bucket=traffic,
+        holdout_start=start,
+        holdout_end=end,
+        scenarios=scenarios,
+        seed=42,
+    )
+    streamed = evaluate_holdout_from_csvs(
+        traffic_csv=traffic_csv,
+        coverage_csv=coverage_csv,
+        holdout_start=start,
+        holdout_end=end,
+        scenarios=scenarios,
+        seed=42,
+    )
+    assert streamed == expected
