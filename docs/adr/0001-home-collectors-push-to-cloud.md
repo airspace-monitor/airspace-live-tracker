@@ -18,3 +18,9 @@ On Windows the collector runs as a Task Scheduler task that starts at boot witho
 - Alternatives considered:
   - Server polling OpenSky directly: blocked.
   - Server polling through a Tailscale exit node at home: still depends on home uptime and adds moving parts.
+
+## Sustainability
+- **Small, always-on edge device.** The collector runs on a Raspberry Pi (a few watts) instead of a PC (tens of watts) or an extra cloud VM. The estimate of under €2 a month in electricity is also its energy budget. Only one collector runs ([OpenSky terms](../02-data-sources.md)), so no request is made twice.
+- **Push, not poll.** The server never polls; it only works when a batch arrives every 90 s. The spool means a failed upload is retried from disk, never re-fetched from OpenSky.
+- **The 90 s grid is a trade-off.** It is the cadence OpenSky's credit allowance supports, and it bounds the data volume at about 9.5M rows a day. A faster grid would multiply storage, ingest CPU and downstream jobs for little gain on a map of slow-moving aircraft.
+- **Cheap archives.** The Pi compacts each day to Parquet with zstd (about 21 bytes a row, 185 MB a day) and uploads it to R2 once a day. Raw history is not kept in the database beyond 90 days.

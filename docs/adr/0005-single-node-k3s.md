@@ -32,3 +32,14 @@ Run every server service as Kubernetes workloads on **k3s**, with the existing O
   - **k3s with a second cloud node:** the honest multi-node setup, but a second Oracle node is no longer free in our tenancy, and the other providers' free tiers are credits that expire or VMs too small (1 GB).
   - **k3s with the Pi as a second node now:** a real edge node, but only the collector can run there, so it adds risk to the one component that must not break, for little gain. Kept as a later step.
   - **Local minikube or kind only:** shows Kubernetes but not on the cloud server, and the running system would still be Compose.
+
+## Sustainability
+- **Bin-packing on one node.**
+  - Requests and limits let every service share the one VM instead of one VM per component.
+  - k3s adds about 0.6 GB RAM, far less than a full Kubernetes distribution.
+  - A single node has no redundancy. We accept that: a standby node would double the hardware and idle energy for a course project, and the Pi's spool already covers server outages for collection.
+- **Scale only when needed.** The public-api HPA runs 1 replica and adds up to 2 more on CPU. Under a dirty carbon signal the carbon-controller caps it at 1, and a latency guardrail lifts the cap ([ADR-0006](0006-carbon-aware-operations.md)).
+- **Measured share.** dagster-code, where the jobs run, uses about three quarters of the pods' CPU energy (2026-12-01). Job efficiency therefore matters most:
+  - bounded windows;
+  - the sessionizer query fix that cut its latest-flights query from 46 s to 0.35 s;
+  - deferral of the daily jobs to greener hours.

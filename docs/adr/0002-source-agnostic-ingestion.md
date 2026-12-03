@@ -15,3 +15,7 @@ Level 1 ships with OpenSky as the only live source. The ingest contract stays Op
 ## Consequences
 - No `source` column or Level 2 code paths in Level 1; nothing to keep half-working.
 - If Level 2 is picked up later, it gets its own ADR covering: a separate table or `source` column with a preference rule, a separate live path for 1 Hz data outside Postgres, and excluding local data from density.
+
+## Sustainability
+- Not building Level 2 avoids a 1 Hz regional feed. That would be about 90× the sampling rate of the 90 s grid for the covered area: more ingest CPU, storage, and a second live path, for a course project whose questions (traffic density, ETAs) are answered at 90 s.
+- One source and one contract keep a single ingest path, which is easier to run efficiently.
