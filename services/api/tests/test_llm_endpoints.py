@@ -90,7 +90,7 @@ def test_briefing_latest_returns_passing_briefing_and_next_at() -> None:
     body = res.json()
     assert body["model"] == "llama-3.3-70b-versatile"
     assert body["window_end"] == "2026-12-03T14:00:00Z"
-    assert body["next_at"] == "2026-12-03T14:31:00Z"
+    assert body["next_at"] == "2026-12-03T15:01:00Z"
     assert "9,000" in body["content_md"]
 
 

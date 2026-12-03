@@ -4,20 +4,20 @@ from llm.client import Completion
 from orchestrator.briefing import run_briefing, window_for_tick
 
 
-def test_window_for_tick_returns_previous_30_min_window() -> None:
-    tick = datetime(2026, 12, 3, 14, 31, tzinfo=UTC)
+def test_window_for_tick_returns_previous_60_min_window() -> None:
+    tick = datetime(2026, 12, 3, 14, 1, tzinfo=UTC)
     assert window_for_tick(tick) == (
+        datetime(2026, 12, 3, 13, 0, tzinfo=UTC),
         datetime(2026, 12, 3, 14, 0, tzinfo=UTC),
-        datetime(2026, 12, 3, 14, 30, tzinfo=UTC),
     )
 
 
-def test_window_for_tick_runs_hourly_in_eco_mode() -> None:
-    # :31 is skipped in eco mode; :01 runs over the full preceding 60 minutes (ADR-0006).
-    assert window_for_tick(datetime(2026, 12, 3, 14, 31, tzinfo=UTC), mode="eco") is None
-    assert window_for_tick(datetime(2026, 12, 3, 15, 1, tzinfo=UTC), mode="eco") == (
+def test_window_for_tick_runs_every_2_hours_in_eco_mode() -> None:
+    # Odd hours are skipped in eco mode; even hours run over the preceding 120 minutes (ADR-0006).
+    assert window_for_tick(datetime(2026, 12, 3, 15, 1, tzinfo=UTC), mode="eco") is None
+    assert window_for_tick(datetime(2026, 12, 3, 16, 1, tzinfo=UTC), mode="eco") == (
         datetime(2026, 12, 3, 14, 0, tzinfo=UTC),
-        datetime(2026, 12, 3, 15, 0, tzinfo=UTC),
+        datetime(2026, 12, 3, 16, 0, tzinfo=UTC),
     )
 
 

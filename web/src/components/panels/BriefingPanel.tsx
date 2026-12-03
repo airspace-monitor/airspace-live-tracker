@@ -33,8 +33,8 @@ export function BriefingPanel() {
         <div className="space-y-2 rounded-lg border border-border bg-bg/40 p-3 text-xs leading-relaxed text-muted">
           <p className="text-text">No briefing generated yet.</p>
           <p>
-            Briefings regenerate every 30 minutes from grounded database facts and are published
-            only after passing the deterministic number check.
+            Briefings regenerate every hour from grounded database facts and are published only
+            after passing the deterministic number check.
           </p>
         </div>
       ) : null}

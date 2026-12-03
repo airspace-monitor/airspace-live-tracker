@@ -53,7 +53,7 @@ export function AskPanel() {
       let message = 'Could not reach the chat service.'
       if (err instanceof ApiError) {
         if (err.status === 429) {
-          message = 'Limit reached, try again later'
+          message = 'Busy, try again in a minute.'
         } else if (err.status === 503) {
           message = 'AI chat is not configured on this server yet.'
         } else {

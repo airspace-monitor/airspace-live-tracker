@@ -46,6 +46,10 @@ class LLMClient(Protocol):
 class LLMError(RuntimeError):
     """Raised when the upstream LLM provider returns an HTTP or payload error."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class OpenAICompatClient:
     """Thin synchronous client for `/chat/completions` on any OpenAI-compatible API."""
@@ -98,7 +102,10 @@ class OpenAICompatClient:
 
         if response.status_code >= 400:
             body = response.text[:300]
-            raise LLMError(f"LLM provider returned HTTP {response.status_code}: {body}")
+            raise LLMError(
+                f"LLM provider returned HTTP {response.status_code}: {body}",
+                status_code=response.status_code,
+            )
 
         try:
             data = response.json()

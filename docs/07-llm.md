@@ -1,14 +1,14 @@
 # 07 · LLM layer
 
 Provider: provider-agnostic **OpenAI-compatible Chat Completions API** (`services/llm/src/llm/client.py`, using `httpx`).
-- Default configuration: **Groq free tier** (`LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL_BRIEFING=openai/gpt-oss-120b`, `LLM_MODEL_CHAT=openai/gpt-oss-120b`). Model ids and base URL live in config (`libs/airspace_common/settings.py`), so switching to Google Gemini's OpenAI-compatible endpoint, OpenRouter, Ollama, or OpenAI/Anthropic requires only env-var changes.
+- Default configuration: **Groq free tier** (`LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL_BRIEFING=openai/gpt-oss-20b`, `LLM_MODEL_CHAT=openai/gpt-oss-120b`) — splitting the two models keeps separate per-model daily token budgets so hourly briefings never starve interactive chat. Model ids and base URL live in config (`libs/airspace_common/settings.py`), so switching to Google Gemini's OpenAI-compatible endpoint, OpenRouter, Ollama, or OpenAI/Anthropic requires only env-var changes.
 - When `LLM_API_KEY` is unset, `llm_briefing` skips generation cleanly and `POST /chat` returns `503 chat_unavailable` without affecting the live map or pipelines.
 - Prompts are versioned files in `services/llm/src/llm/prompts/` (e.g. `briefing_v1.md`, `chat_v1.md`); the version is stored with every briefing.
 - Spend / quota control: per-IP rolling-hour limit (10/hour) and global daily chat cap (200/day, [05](05-api-contract.md#post-chat)).
 
 ## 1 · Airspace briefing
 
-**Cadence:** every 30 min (`llm_briefing`, window = the 30 min that just ended).
+**Cadence:** every hour at `:01` UTC (`llm_briefing`, window = the 60 min that just ended; every 2 h in eco mode).
 
 **Principle:** the model writes prose; it never invents numbers. All facts are computed in SQL first:
 

@@ -51,7 +51,7 @@ describe('AskPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'How many aircraft are airborne right now?' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Limit reached, try again later')
+      expect(screen.getByRole('alert')).toHaveTextContent('Busy, try again in a minute.')
     })
   })
 })

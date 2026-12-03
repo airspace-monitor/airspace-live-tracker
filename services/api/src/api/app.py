@@ -670,6 +670,8 @@ def build_app(
                     error=str(exc)[:500],
                     model=chat_model,
                 )
+            if exc.status_code == 429:
+                return _error(429, "upstream_rate_limited", "busy, try again in a minute")
             return _error(502, "llm_error", "upstream AI provider failed, try again later")
         except Exception:
             log.exception("chat_failed")

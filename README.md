@@ -16,7 +16,7 @@ A live world map of aircraft visible to the OpenSky Network, backed by a fault-t
 | **ETA model (CQR LightGBM)** | **1.655 min** hold-out p50 MAE (**33.5% better** than 25 km historical median B1 at `2.490 min`, **78.1% better** than `d/v` B0 at `7.542 min`); split-CQR p10–p90 coverage **0.818** (target `0.80 ± 0.05`) |
 | **Destination lookup** | Full-population evaluation (238,705 flights / 716,115 rows): **67.0% / 64.3% / 64.2%** Top-1 and **76.7% / 74.7% / 74.7%** Top-3 at 10% / 50% / 90% flight progress vs. 4.8%–34.9% nearest-airport baseline |
 | **Unusual-traffic v1** | Leak-free 35-day production hold-out (670/672 buckets): 2,403 persistent flags/day globally, 250 Europe `anomaly_start` events/day, 0.82–1.00 background-adjusted precision on ±30–80% injections |
-| **AI briefing & Ask chat** | OpenAI-compatible LLM (`openai/gpt-oss-120b` via Groq free tier): deterministic number-check gate on every 30-min briefing, AST-validated read-only `llm.v_*` text-to-SQL with visible SQL disclosure |
+| **AI briefing & Ask chat** | OpenAI-compatible LLM via Groq free tier (`openai/gpt-oss-20b` for hourly briefings, `openai/gpt-oss-120b` for interactive chat): deterministic number-check gate on every briefing, AST-validated read-only `llm.v_*` text-to-SQL with visible SQL disclosure |
 | **Carbon-aware k3s ops** | Simulated grid intensity (`carbon-signal`), Dagster deferral sensor (deferred heavy batch runs to green hours), `carbon-controller` eco-mode HPA cap + SLO guardrail, CodeCarbon gCO₂e tracking |
 
 ---
