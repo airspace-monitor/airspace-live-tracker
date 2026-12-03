@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatAge,
+  formatAltitude,
   formatCount,
   formatDisplayTime,
   formatEtaCountdown,
   formatEventKind,
-  formatFeet,
-  formatKnots,
+  formatSpeed,
   formatVerticalRate,
   snapshotAgeSeconds,
 } from './format'
@@ -82,17 +82,18 @@ describe('formatEtaCountdown', () => {
 })
 
 describe('aircraft units', () => {
-  it('converts SI to feet, knots and feet per minute', () => {
-    expect(formatFeet(10000)).toBe('32,808 ft')
-    expect(formatKnots(200)).toBe('389 kt')
-    expect(formatVerticalRate(5)).toBe('+984 fpm')
-    expect(formatVerticalRate(-5)).toBe('-984 fpm')
-    expect(formatVerticalRate(0)).toBe('0 fpm')
+  it('formats SI telemetry in metric m, km/h and m/s', () => {
+    expect(formatAltitude(10000)).toBe('10,000 m')
+    expect(formatSpeed(200)).toBe('720 km/h')
+    expect(formatVerticalRate(5)).toBe('+5.0 m/s')
+    expect(formatVerticalRate(-5)).toBe('-5.0 m/s')
+    expect(formatVerticalRate(0)).toBe('0.0 m/s')
+    expect(formatVerticalRate(-0.04)).toBe('0.0 m/s')
   })
 
   it('shows an em dash for missing values', () => {
-    expect(formatFeet(null)).toBe('—')
-    expect(formatKnots(null)).toBe('—')
+    expect(formatAltitude(null)).toBe('—')
+    expect(formatSpeed(null)).toBe('—')
     expect(formatVerticalRate(null)).toBe('—')
   })
 })

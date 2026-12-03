@@ -78,20 +78,19 @@ export function formatEventKind(kind: string): string {
   return kind.replaceAll('_', ' ')
 }
 
-const FT_PER_M = 3.280839895
-const KT_PER_MS = 1.943844492
-const FPM_PER_MS = 196.8503937
+const KMH_PER_MS = 3.6
 
-export function formatFeet(altM: number | null): string {
-  return altM === null ? '—' : `${countFormat.format(Math.round(altM * FT_PER_M))} ft`
+export function formatAltitude(altM: number | null): string {
+  return altM === null ? '—' : `${countFormat.format(Math.round(altM))} m`
 }
 
-export function formatKnots(velMs: number | null): string {
-  return velMs === null ? '—' : `${countFormat.format(Math.round(velMs * KT_PER_MS))} kt`
+export function formatSpeed(velMs: number | null): string {
+  return velMs === null ? '—' : `${countFormat.format(Math.round(velMs * KMH_PER_MS))} km/h`
 }
 
 export function formatVerticalRate(vrateMs: number | null): string {
   if (vrateMs === null) return '—'
-  const fpm = Math.round(vrateMs * FPM_PER_MS)
-  return `${fpm > 0 ? '+' : ''}${countFormat.format(fpm)} fpm`
+  const rounded = Math.round(vrateMs * 10) / 10
+  const normalized = Object.is(rounded, -0) ? 0 : rounded
+  return `${normalized > 0 ? '+' : ''}${normalized.toFixed(1)} m/s`
 }

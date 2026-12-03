@@ -63,9 +63,9 @@ describe('AircraftCard', () => {
 
     expect(screen.getByText('AUA1')).toBeInTheDocument()
     expect(screen.getByText('A320 · OE-LBA · Austrian Airlines')).toBeInTheDocument()
-    expect(screen.getByText('32,808 ft')).toBeInTheDocument()
-    expect(screen.getByText('389 kt')).toBeInTheDocument()
-    expect(screen.getByText('+984 fpm')).toBeInTheDocument()
+    expect(screen.getByText('10,000 m')).toBeInTheDocument()
+    expect(screen.getByText('720 km/h')).toBeInTheDocument()
+    expect(screen.getByText('+5.0 m/s')).toBeInTheDocument()
     expect(screen.getByText('LOWW')).toBeInTheDocument()
     expect(screen.getByText('LOWG')).toBeInTheDocument()
     expect(screen.getByText('No ETA — not an inbound candidate')).toBeInTheDocument()
