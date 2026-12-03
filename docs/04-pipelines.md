@@ -39,7 +39,7 @@ These live in `libs/airspace_common` and are used by every pipeline and by model
   2. Else if `baro_altitude_m` is set: `baro_altitude_m − elevation_m`. Method `uncorrected`.
   3. Else if `geo_altitude_m` is set: `geo_altitude_m − elevation_m`. Method `geo`.
   4. Else: unknown; rules that need a height do not fire.
-- **Inbound candidate for an ETA** (target airport A): the aircraft is airborne, has a `flight_id`, is within 400 km great-circle of A, its `true_track_deg` is within 30° of the bearing to A, and either `vertical_rate_ms ≤ −2` in at least one of its last 3 observations or `baro_altitude_m ≤ 7,000`. Overflights cruising above 7,000 m without descending are not candidates. Destination predictions play no part.
+- **Inbound candidate for an ETA** (target airport A): the aircraft is airborne, has a `flight_id`, is within 400 km great-circle of A for training (150 km for live serving in `stream-worker`), its `true_track_deg` is within 30° of the bearing to A, either `vertical_rate_ms ≤ −2` in at least one of its last 3 observations or `baro_altitude_m ≤ 7,000`, and beyond 50 km its `baro_altitude_m ≥ 25 × distance_km` (filtering out low approaches to other airports such as Munich, Prague, or Graz). Overflights cruising above 7,000 m without descending are not candidates. Destination predictions play no part.
 - **Watermark** (for finalising flights): `min(now() − 10 min, latest successful snapshot_time)`. While the collector is silent the watermark holds, so an outage never finalises flights as lost before the backlog has arrived.
 
 ## P1 · Collector

@@ -9,9 +9,12 @@ from math import asin, atan2, cos, degrees, radians, sin, sqrt
 
 EARTH_RADIUS_KM = 6371.0088
 CANDIDATE_RADIUS_KM = 400.0
+SERVING_RADIUS_KM = 150.0
 CANDIDATE_TRACK_TOLERANCE_DEG = 30.0
 CANDIDATE_ALTITUDE_M = 7000.0
 CANDIDATE_VERTICAL_RATE_MS = -2.0
+ALTITUDE_FLOOR_START_KM = 50.0
+ALTITUDE_FLOOR_M_PER_KM = 25.0
 
 
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -61,13 +64,18 @@ def is_inbound_candidate(
     bearing: float,
     recent_vertical_rates: Sequence[float | None],
     baro_altitude_m: float | None,
+    max_distance_km: float = CANDIDATE_RADIUS_KM,
 ) -> bool:
     """The shared inbound-candidate rule from docs/04-pipelines.md#shared-definitions."""
     if on_ground or track_deg is None:
         return False
-    if distance > CANDIDATE_RADIUS_KM:
+    if distance > max_distance_km:
         return False
     if abs(angle_difference_deg(track_deg, bearing)) > CANDIDATE_TRACK_TOLERANCE_DEG:
+        return False
+    if distance > ALTITUDE_FLOOR_START_KM and (
+        baro_altitude_m is None or baro_altitude_m < distance * ALTITUDE_FLOOR_M_PER_KM
+    ):
         return False
     descending = any(
         rate is not None and rate <= CANDIDATE_VERTICAL_RATE_MS for rate in recent_vertical_rates

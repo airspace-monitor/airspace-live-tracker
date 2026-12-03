@@ -7,6 +7,7 @@ them into the exact `EtaInput` used by training, using the shared `ml.eta.featur
 from datetime import datetime
 
 from ml.eta.features import (
+    SERVING_RADIUS_KM,
     angle_difference_deg,
     bearing_deg,
     distance_band,
@@ -55,6 +56,7 @@ def candidate(
         bearing=bearing,
         recent_vertical_rates=() if vertical_rate_ms is None else (vertical_rate_ms,),
         baro_altitude_m=baro_altitude_m,
+        max_distance_km=SERVING_RADIUS_KM,
     ):
         return None
     height = height_above_airport_m(

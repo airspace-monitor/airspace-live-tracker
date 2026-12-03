@@ -88,6 +88,8 @@ LEFT JOIN LATERAL (
   ORDER BY observed_at DESC
   LIMIT 1
 ) m ON true
+WHERE s.lat BETWEEN t.airport_lat - 2.0 AND t.airport_lat + 2.0
+  AND s.lon BETWEEN t.airport_lon - 3.0 AND t.airport_lon + 3.0
 """
 
 
