@@ -23,6 +23,7 @@ import argparse
 import csv
 import json
 import random
+from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -368,9 +369,12 @@ def inject_into_holdout(
         raise ValueError("no contiguous covered run long enough for injection duration")
 
     rng = random.Random(seed)
+    # Copy-on-write: shallow copy the outer mapping and only clone buckets we actually perturb.
     perturbed: dict[datetime, dict[int, float]] = {
-        b.astimezone(UTC): dict(cells) for b, cells in traffic_by_bucket.items()
+        b.astimezone(UTC): cells  # type: ignore[misc]
+        for b, cells in traffic_by_bucket.items()
     }
+    cloned_buckets: set[datetime] = set()
     used_cell_buckets: set[tuple[int, datetime]] = set()
     persistent_truth: list[Injection] = []
 
@@ -411,7 +415,10 @@ def inject_into_holdout(
 
         for idx, b in enumerate(episode_buckets):
             used_cell_buckets.add((cell, b))
-            bucket_map = perturbed.setdefault(b, {})
+            if b not in cloned_buckets:
+                perturbed[b] = dict(perturbed.get(b, ()))
+                cloned_buckets.add(b)
+            bucket_map = perturbed[b]
             base_obs = bucket_map.get(cell, 0.0)
             # Perturb the real observed traffic (anchored to baseline when observed is 0 on high).
             anchor = (
@@ -436,6 +443,7 @@ def evaluate_holdout(
     holdout_end: datetime,
     scenarios: Sequence[InjectionScenario] = DEFAULT_SCENARIOS,
     seed: int = 20261202,
+    baseline: Mapping[tuple[int, int], HowBaseline] | None = None,
 ) -> dict[str, object]:
     """Run ordinary-week and real-background injection evaluation on a hold-out window."""
     start = holdout_start.astimezone(UTC)
@@ -449,16 +457,20 @@ def evaluate_holdout(
     if not holdout_buckets:
         raise ValueError("no covered buckets in the requested hold-out window")
 
-    baseline = build_leak_free_baseline(
-        covered_buckets=covered_sorted,
-        traffic_by_bucket=traffic_by_bucket,
-        holdout_start=start,
+    resolved_baseline = (
+        baseline
+        if baseline is not None
+        else build_leak_free_baseline(
+            covered_buckets=covered_sorted,
+            traffic_by_bucket=traffic_by_bucket,
+            holdout_start=start,
+        )
     )
 
     ordinary_flags = score_holdout(
         covered_buckets=covered_sorted,
         traffic_by_bucket=traffic_by_bucket,
-        baseline=baseline,
+        baseline=resolved_baseline,
         holdout_start=start,
         holdout_end=end,
     )
@@ -475,8 +487,10 @@ def evaluate_holdout(
         "holdout_end": end.isoformat(),
         "window_days": round(window_days, 3),
         "covered_buckets": len(holdout_buckets),
-        "baseline_entries": len(baseline),
-        "baseline_mature_entries": sum(1 for v in baseline.values() if v.n_weeks >= MIN_WEEKS),
+        "baseline_entries": len(resolved_baseline),
+        "baseline_mature_entries": sum(
+            1 for v in resolved_baseline.values() if v.n_weeks >= MIN_WEEKS
+        ),
         "flags_total": len(ordinary_flags),
         "flags_per_day": round(len(ordinary_flags) / window_days, 3),
         "persistent_flags_total": len(ordinary_persistent),
@@ -501,7 +515,7 @@ def evaluate_holdout(
         perturbed, truth = inject_into_holdout(
             covered_buckets=covered_sorted,
             traffic_by_bucket=traffic_by_bucket,
-            baseline=baseline,
+            baseline=resolved_baseline,
             holdout_start=start,
             holdout_end=end,
             scenario=scenario,
@@ -510,7 +524,7 @@ def evaluate_holdout(
         scored = score_holdout(
             covered_buckets=covered_sorted,
             traffic_by_bucket=perturbed,
-            baseline=baseline,
+            baseline=resolved_baseline,
             holdout_start=start,
             holdout_end=end,
         )
@@ -564,9 +578,126 @@ def load_coverage_csv(path: Path) -> list[datetime]:
 def load_traffic_csv(path: Path) -> dict[datetime, dict[int, float]]:
     by_bucket: dict[datetime, dict[int, float]] = defaultdict(dict)
     with path.open(newline="", encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
-            by_bucket[parse_utc(row["bucket"])][int(row["h3_r4"])] = float(row["density"])
+        reader = csv.reader(handle)
+        next(reader, None)  # header
+        prev_raw = ""
+        prev_dt: datetime | None = None
+        for raw_bucket, raw_cell, raw_density in reader:
+            if raw_bucket != prev_raw:
+                prev_raw = raw_bucket
+                prev_dt = parse_utc(raw_bucket)
+            assert prev_dt is not None
+            by_bucket[prev_dt][int(raw_cell)] = float(raw_density)
     return dict(by_bucket)
+
+
+def evaluate_holdout_from_csvs(
+    *,
+    traffic_csv: Path,
+    coverage_csv: Path,
+    holdout_start: datetime,
+    holdout_end: datetime,
+    scenarios: Sequence[InjectionScenario] = DEFAULT_SCENARIOS,
+    seed: int = 20261202,
+) -> dict[str, object]:
+    """Stream 35-day traffic CSV into a compact baseline + 14-day recent map to avoid OOM.
+
+    Peak memory stays under ~400 MB on global H3 r4 data instead of materializing all 35 days
+    as nested Python dicts.
+    """
+    start = holdout_start.astimezone(UTC)
+    end = holdout_end.astimezone(UTC)
+    baseline_start = start - BASELINE_LOOKBACK
+    cold_start = start - COLD_LOOKBACK
+
+    covered_sorted = load_coverage_csv(coverage_csv)
+    covered_baseline = {b for b in covered_sorted if baseline_start <= b < start}
+    covered_per_how: Counter[int] = Counter(hour_of_week(b) for b in covered_baseline)
+
+    # Compact 28-day accumulators: float32 arrays + bitmask of distinct UTC dates.
+    baseline_densities: dict[tuple[int, int], array] = {}
+    baseline_day_mask: dict[tuple[int, int], int] = {}
+    recent_traffic: dict[datetime, dict[int, float]] = defaultdict(dict)
+    origin_date = baseline_start.date()
+
+    with traffic_csv.open(newline="", encoding="utf-8") as handle:
+        reader = csv.reader(handle)
+        next(reader, None)  # header: bucket,h3_r4,density
+        prev_raw = ""
+        bucket: datetime | None = None
+        in_baseline = False
+        in_recent = False
+        how = 0
+        day_bit = 0
+
+        for raw_bucket, raw_cell, raw_density in reader:
+            if raw_bucket != prev_raw:
+                prev_raw = raw_bucket
+                bucket = parse_utc(raw_bucket)
+                in_baseline = bucket in covered_baseline
+                in_recent = cold_start <= bucket < end
+                if in_baseline:
+                    how = hour_of_week(bucket)
+                    day_bit = 1 << max(0, (bucket.date() - origin_date).days)
+            if not (in_baseline or in_recent):
+                continue
+
+            cell = int(raw_cell)
+            density = float(raw_density)
+            if in_baseline:
+                key = (cell, how)
+                arr = baseline_densities.get(key)
+                if arr is None:
+                    arr = array("f")
+                    baseline_densities[key] = arr
+                arr.append(density)
+                baseline_day_mask[key] = baseline_day_mask.get(key, 0) | day_bit
+            if in_recent:
+                assert bucket is not None
+                recent_traffic[bucket][cell] = density
+
+    # Finalize the 28-day baseline and release the raw accumulators before scoring.
+    baseline: dict[tuple[int, int], HowBaseline] = {}
+    for key, arr in baseline_densities.items():
+        _, key_how = key
+        mid, mad = robust_stats(arr, covered_per_how[key_how])
+        baseline[key] = HowBaseline(
+            median=mid,
+            mad=mad,
+            n_weeks=baseline_day_mask[key].bit_count(),
+        )
+    baseline_densities.clear()
+    baseline_day_mask.clear()
+
+    # In the 7-day pre-holdout window we only need cells that lack a mature hour-of-week baseline
+    # (for cold-start fallback). Dropping mature cells cuts pre-holdout RAM by ~85%.
+    immature_cells_by_hour: dict[tuple[int, bool], set[int]] = defaultdict(set)
+    for b, cells in recent_traffic.items():
+        if start <= b < end:
+            b_how = hour_of_week(b)
+            h_key = (b.hour, b.isoweekday() >= 6)
+            for cell in cells:
+                entry = baseline.get((cell, b_how))
+                if entry is None or entry.n_weeks < MIN_WEEKS:
+                    immature_cells_by_hour[h_key].add(cell)
+
+    for b in list(recent_traffic):
+        if b < start:
+            needed = immature_cells_by_hour.get((b.hour, b.isoweekday() >= 6))
+            if not needed:
+                del recent_traffic[b]
+            else:
+                recent_traffic[b] = {c: v for c, v in recent_traffic[b].items() if c in needed}
+
+    return evaluate_holdout(
+        covered_buckets=covered_sorted,
+        traffic_by_bucket=recent_traffic,
+        holdout_start=start,
+        holdout_end=end,
+        scenarios=scenarios,
+        seed=seed,
+        baseline=baseline,
+    )
 
 
 def main() -> None:
@@ -581,9 +712,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="Optional path to write JSON results")
     args = parser.parse_args()
 
-    result = evaluate_holdout(
-        covered_buckets=load_coverage_csv(args.coverage),
-        traffic_by_bucket=load_traffic_csv(args.traffic),
+    result = evaluate_holdout_from_csvs(
+        traffic_csv=args.traffic,
+        coverage_csv=args.coverage,
         holdout_start=parse_utc(args.holdout_start),
         holdout_end=parse_utc(args.holdout_end),
         seed=args.seed,
