@@ -1,61 +1,77 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventsPanel } from './EventsPanel'
 
+const SAMPLE_PAGES = [
+  {
+    events: [
+      {
+        event_id: 336,
+        ts: '2026-11-18T16:58:30Z',
+        kind: 'collector_gap',
+        severity: 'warn' as const,
+        title: 'No data from pi-daniel since 2026-11-18 16:58 UTC',
+        icao24: null,
+        airport_icao: null,
+        lon: null,
+        lat: null,
+      },
+      {
+        event_id: 400,
+        ts: '2026-11-23T12:23:55Z',
+        kind: 'squawk_7500',
+        severity: 'alert' as const,
+        title: 'Squawk 7500 unlawful interference (GAM332A)',
+        icao24: '3f9f9c',
+        airport_icao: null,
+        lon: 16.6,
+        lat: 48.1,
+      },
+      {
+        event_id: 401,
+        ts: '2026-11-23T13:07:00Z',
+        kind: 'go_around',
+        severity: 'warn' as const,
+        title: 'Go-around at LHBP (ELJ502)',
+        icao24: '4d2116',
+        airport_icao: 'LHBP',
+        lon: 19.26,
+        lat: 47.43,
+      },
+    ],
+    next_cursor: null,
+  },
+]
+
+const mockUseEventsInfinite = vi.fn()
+
 vi.mock('../../api/queries', () => ({
-  useEventsInfinite: () => ({
-    data: {
-      pages: [
-        {
-          events: [
-            {
-              event_id: 336,
-              ts: '2026-11-18T16:58:30Z',
-              kind: 'collector_gap',
-              severity: 'warn',
-              title: 'No data from pi-daniel since 2026-11-18 16:58 UTC',
-              icao24: null,
-              airport_icao: null,
-              lon: null,
-              lat: null,
-            },
-            {
-              event_id: 400,
-              ts: '2026-11-23T12:23:55Z',
-              kind: 'squawk_7500',
-              severity: 'alert',
-              title: 'Squawk 7500 unlawful interference (GAM332A)',
-              icao24: '3f9f9c',
-              airport_icao: null,
-              lon: 16.6,
-              lat: 48.1,
-            },
-            {
-              event_id: 401,
-              ts: '2026-11-23T13:07:00Z',
-              kind: 'go_around',
-              severity: 'warn',
-              title: 'Go-around at LHBP (ELJ502)',
-              icao24: '4d2116',
-              airport_icao: 'LHBP',
-              lon: 19.26,
-              lat: 47.43,
-            },
-          ],
-          next_cursor: null,
-        },
-      ],
-    },
+  useEventsInfinite: () => mockUseEventsInfinite(),
+}))
+
+function baseQueryState(overrides: Record<string, unknown> = {}) {
+  return {
+    data: { pages: SAMPLE_PAGES },
     isPending: false,
     isError: false,
+    isFetchNextPageError: false,
     refetch: vi.fn(),
     fetchNextPage: vi.fn(),
     hasNextPage: false,
     isFetchingNextPage: false,
-  }),
-}))
+    ...overrides,
+  }
+}
 
 describe('EventsPanel', () => {
+  beforeEach(() => {
+    mockUseEventsInfinite.mockReturnValue(baseQueryState())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('renders a severity, kind, Vienna time and title', () => {
     render(<EventsPanel />)
 
@@ -99,5 +115,42 @@ describe('EventsPanel', () => {
     expect(
       screen.queryByText('No data from pi-daniel since 2026-11-18 16:58 UTC'),
     ).not.toBeInTheDocument()
+  })
+
+  it('keeps loaded events visible when loading an older page fails', () => {
+    const fetchNextPage = vi.fn()
+    mockUseEventsInfinite.mockReturnValue(
+      baseQueryState({
+        isError: true,
+        isFetchNextPageError: true,
+        hasNextPage: true,
+        fetchNextPage,
+      }),
+    )
+
+    render(<EventsPanel />)
+
+    expect(screen.getByText('Go-around at LHBP (ELJ502)')).toBeInTheDocument()
+    expect(screen.getByText('Could not load older events.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading older events' }))
+    expect(fetchNextPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables IntersectionObserver auto-paging while a category filter is active', () => {
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    const MockObserver = vi.fn(function (this: unknown) {
+      return { observe, disconnect }
+    })
+    vi.stubGlobal('IntersectionObserver', MockObserver)
+
+    mockUseEventsInfinite.mockReturnValue(baseQueryState({ hasNextPage: true }))
+
+    render(<EventsPanel />)
+    expect(observe).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go-arounds' }))
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    expect(observe).toHaveBeenCalledTimes(1)
   })
 })

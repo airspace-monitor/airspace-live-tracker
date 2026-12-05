@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EventSeverity } from '../../api/types'
 import { useEventsInfinite } from '../../api/queries'
-import {
-  eventExplanation,
-  matchesEventFilter,
-  type EventFilterId,
-} from '../../lib/eventInfo'
+import { eventExplanation, matchesEventFilter, type EventFilterId } from '../../lib/eventInfo'
 import { formatDisplayDateTime, formatDisplayTime, formatEventKind } from '../../lib/format'
 import { squawkCodeFromKind } from '../../lib/squawks'
 import { AirportCode } from '../AirportCode'
@@ -31,29 +27,59 @@ interface EventsPanelProps {
 }
 
 export function EventsPanel({ onLocate }: EventsPanelProps) {
-  const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useEventsInfinite()
+  const {
+    data,
+    isPending,
+    isError,
+    isFetchNextPageError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useEventsInfinite()
   const [filter, setFilter] = useState<EventFilterId>('all')
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const fetchingRef = useRef(isFetchingNextPage)
 
   useEffect(() => {
+    fetchingRef.current = isFetchingNextPage
+  }, [isFetchingNextPage])
+
+  // Auto-load older pages only on the unfiltered feed when the user scrolls the
+  // sentinel into view. Keeping `isFetchingNextPage` in a ref prevents tearing down
+  // and recreating the observer after every page load (which caused a rapid fetch loop
+  // and HTTP 429 rate-limit errors whenever a sparse filter made the list short).
+  useEffect(() => {
     const node = sentinelRef.current
-    if (!node || !hasNextPage || typeof IntersectionObserver === 'undefined') return
+    if (
+      !node ||
+      filter !== 'all' ||
+      !hasNextPage ||
+      isFetchNextPageError ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
+        if (entry?.isIntersecting && !fetchingRef.current) {
+          fetchingRef.current = true
+          void fetchNextPage()
+        }
       },
       { rootMargin: '200px' },
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage])
+  }, [fetchNextPage, filter, hasNextPage, isFetchNextPageError])
 
-  if (isPending) {
+  const allEvents = data?.pages.flatMap((page) => page.events) ?? []
+
+  if (isPending && allEvents.length === 0) {
     return <p className="animate-pulse text-sm text-muted">Loading events…</p>
   }
 
-  if (isError) {
+  if (isError && allEvents.length === 0) {
     return (
       <div className="space-y-2 text-sm text-muted">
         <p>Could not load events.</p>
@@ -68,7 +94,6 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
     )
   }
 
-  const allEvents = data?.pages.flatMap((page) => page.events) ?? []
   const events = allEvents.filter((event) => matchesEventFilter(event.kind, filter))
 
   return (
@@ -175,14 +200,23 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
 
       <div ref={sentinelRef} className="h-px" aria-hidden="true" />
       {hasNextPage ? (
-        <button
-          type="button"
-          onClick={() => void fetchNextPage()}
-          disabled={isFetchingNextPage}
-          className="w-full rounded border border-border px-2 py-1.5 text-xs text-text hover:border-accent disabled:opacity-50"
-        >
-          {isFetchingNextPage ? 'Loading older events…' : 'Load older events'}
-        </button>
+        <div className="space-y-1.5">
+          {isFetchNextPageError ? (
+            <p className="text-xs text-muted">Could not load older events.</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+            className="w-full rounded border border-border px-2 py-1.5 text-xs text-text hover:border-accent disabled:opacity-50"
+          >
+            {isFetchingNextPage
+              ? 'Loading older events…'
+              : isFetchNextPageError
+                ? 'Retry loading older events'
+                : 'Load older events'}
+          </button>
+        </div>
       ) : (
         <p className="border-t border-border pt-2 text-[11px] text-muted">End of feed.</p>
       )}
