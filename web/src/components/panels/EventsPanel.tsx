@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EventSeverity } from '../../api/types'
 import { useEventsInfinite } from '../../api/queries'
 import { eventExplanation, matchesEventFilter, type EventFilterId } from '../../lib/eventInfo'
@@ -22,6 +22,12 @@ const FILTERS: { id: EventFilterId; label: string }[] = [
   { id: 'ops', label: 'Ops' },
 ]
 
+/** Sparse categories are outnumbered by anomalies, so we scan a few pages gently to surface them. */
+const SPARSE_FILTERS = new Set<EventFilterId>(['go_around', 'squawk', 'ops'])
+const AUTO_SCAN_TARGET_MATCHES = 5
+const AUTO_SCAN_MAX_TOTAL_PAGES = 5
+const MANUAL_SCAN_MAX_PAGES = 5
+
 interface EventsPanelProps {
   onLocate?: (lon: number, lat: number) => void
 }
@@ -38,17 +44,55 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
     isFetchingNextPage,
   } = useEventsInfinite()
   const [filter, setFilter] = useState<EventFilterId>('all')
+  const [isScanning, setIsScanning] = useState(false)
   const sentinelRef = useRef<HTMLDivElement>(null)
   const fetchingRef = useRef(isFetchingNextPage)
+  const scanTokenRef = useRef(0)
+
+  const pagesCount = data?.pages.length ?? 0
+  const allEvents = data?.pages.flatMap((page) => page.events) ?? []
+  const events = allEvents.filter((event) => matchesEventFilter(event.kind, filter))
+  const isLoadingMore = isFetchingNextPage || isScanning
 
   useEffect(() => {
-    fetchingRef.current = isFetchingNextPage
-  }, [isFetchingNextPage])
+    fetchingRef.current = isLoadingMore
+  }, [isLoadingMore])
 
-  // Auto-load older pages only on the unfiltered feed when the user scrolls the
-  // sentinel into view. Keeping `isFetchingNextPage` in a ref prevents tearing down
-  // and recreating the observer after every page load (which caused a rapid fetch loop
-  // and HTTP 429 rate-limit errors whenever a sparse filter made the list short).
+  useEffect(() => {
+    return () => {
+      scanTokenRef.current += 1
+    }
+  }, [])
+
+  /** Fetch up to `maxPages` sequentially under one steady loading state until `targetMatches` exist. */
+  const scanForMatches = useCallback(
+    async (targetFilter: EventFilterId, maxPages: number, targetMatches: number) => {
+      const token = ++scanTokenRef.current
+      fetchingRef.current = true
+      setIsScanning(true)
+      try {
+        for (let step = 0; step < maxPages; step += 1) {
+          if (scanTokenRef.current !== token) break
+          const result = await fetchNextPage()
+          if (scanTokenRef.current !== token) break
+          if (!result || result.isError || !result.hasNextPage) break
+          const loaded = result.data?.pages.flatMap((page) => page.events) ?? []
+          const matched = loaded.filter((event) =>
+            matchesEventFilter(event.kind, targetFilter),
+          ).length
+          if (matched >= targetMatches) break
+        }
+      } finally {
+        if (scanTokenRef.current === token) {
+          setIsScanning(false)
+          fetchingRef.current = false
+        }
+      }
+    },
+    [fetchNextPage],
+  )
+
+  // Auto-load older pages on scroll only for the unfiltered feed.
   useEffect(() => {
     const node = sentinelRef.current
     if (
@@ -73,7 +117,37 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
     return () => observer.disconnect()
   }, [fetchNextPage, filter, hasNextPage, isFetchNextPageError])
 
-  const allEvents = data?.pages.flatMap((page) => page.events) ?? []
+  const handleFilterChange = (next: EventFilterId) => {
+    scanTokenRef.current += 1
+    fetchingRef.current = false
+    setIsScanning(false)
+    setFilter(next)
+
+    // When switching to a sparse filter (go-arounds, squawks, ops), gently load up to 5 total
+    // pages (500 events) until at least 5 matching items appear — steady state, no flicker.
+    if (
+      SPARSE_FILTERS.has(next) &&
+      hasNextPage &&
+      !isFetchNextPageError &&
+      pagesCount < AUTO_SCAN_MAX_TOTAL_PAGES
+    ) {
+      const currentMatches = allEvents.filter((event) =>
+        matchesEventFilter(event.kind, next),
+      ).length
+      if (currentMatches < AUTO_SCAN_TARGET_MATCHES) {
+        void scanForMatches(next, AUTO_SCAN_MAX_TOTAL_PAGES - pagesCount, AUTO_SCAN_TARGET_MATCHES)
+      }
+    }
+  }
+
+  const handleLoadOlder = () => {
+    if (fetchingRef.current) return
+    if (SPARSE_FILTERS.has(filter)) {
+      void scanForMatches(filter, MANUAL_SCAN_MAX_PAGES, events.length + 1)
+    } else {
+      void fetchNextPage()
+    }
+  }
 
   if (isPending && allEvents.length === 0) {
     return <p className="animate-pulse text-sm text-muted">Loading events…</p>
@@ -94,8 +168,6 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
     )
   }
 
-  const events = allEvents.filter((event) => matchesEventFilter(event.kind, filter))
-
   return (
     <section className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -113,7 +185,7 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
           <button
             key={item.id}
             type="button"
-            onClick={() => setFilter(item.id)}
+            onClick={() => handleFilterChange(item.id)}
             aria-pressed={filter === item.id}
             className={`rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
               filter === item.id
@@ -130,7 +202,9 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
         <p className="text-sm text-muted">
           {allEvents.length === 0
             ? 'No events yet. Collection gaps appear here first.'
-            : 'No loaded events match this filter.'}
+            : isLoadingMore
+              ? 'Searching older events…'
+              : 'No loaded events match this filter.'}
         </p>
       ) : (
         <ul className="divide-y divide-border">
@@ -206,11 +280,11 @@ export function EventsPanel({ onLocate }: EventsPanelProps) {
           ) : null}
           <button
             type="button"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
+            onClick={handleLoadOlder}
+            disabled={isLoadingMore}
             className="w-full rounded border border-border px-2 py-1.5 text-xs text-text hover:border-accent disabled:opacity-50"
           >
-            {isFetchingNextPage
+            {isLoadingMore
               ? 'Loading older events…'
               : isFetchNextPageError
                 ? 'Retry loading older events'

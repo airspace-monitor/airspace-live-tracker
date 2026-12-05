@@ -5,6 +5,6 @@ export const EXPECTED_COLLECTORS = 1
 export const STALE_AFTER_SECONDS = 300
 
 export const STATS_REFETCH_MS = 30_000
-export const EVENTS_LIMIT = 20
+export const EVENTS_LIMIT = 100
 /** Wall-clock zone for human-facing timestamps; storage and API remain UTC. */
 export const DISPLAY_TIME_ZONE = 'Europe/Vienna'

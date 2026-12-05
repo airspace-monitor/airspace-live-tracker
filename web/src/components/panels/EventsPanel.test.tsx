@@ -144,7 +144,16 @@ describe('EventsPanel', () => {
     })
     vi.stubGlobal('IntersectionObserver', MockObserver)
 
-    mockUseEventsInfinite.mockReturnValue(baseQueryState({ hasNextPage: true }))
+    mockUseEventsInfinite.mockReturnValue(
+      baseQueryState({
+        hasNextPage: true,
+        fetchNextPage: vi.fn().mockResolvedValue({
+          isError: false,
+          hasNextPage: false,
+          data: { pages: SAMPLE_PAGES },
+        }),
+      }),
+    )
 
     render(<EventsPanel />)
     expect(observe).toHaveBeenCalledTimes(1)
@@ -152,5 +161,27 @@ describe('EventsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go-arounds' }))
     expect(disconnect).toHaveBeenCalledTimes(1)
     expect(observe).toHaveBeenCalledTimes(1)
+  })
+
+  it('gently scans multiple pages when switching to a sparse filter and stops at the cap', async () => {
+    const fetchNextPage = vi.fn().mockResolvedValue({
+      isError: false,
+      hasNextPage: true,
+      data: { pages: SAMPLE_PAGES },
+    })
+    mockUseEventsInfinite.mockReturnValue(
+      baseQueryState({
+        hasNextPage: true,
+        fetchNextPage,
+      }),
+    )
+
+    render(<EventsPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Go-arounds' }))
+
+    await vi.waitFor(() => {
+      // 1 page already loaded -> scans up to 4 more pages (5 total max)
+      expect(fetchNextPage).toHaveBeenCalledTimes(4)
+    })
   })
 })
