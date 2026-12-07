@@ -81,13 +81,13 @@ export function SimpleMarkdown({ content }: { content: string }) {
     if (rows.length === 0) return
     const [header, ...body] = rows
     blocks.push(
-      <div key={blockKey++} className="overflow-x-auto rounded border border-border">
-        <table className="w-full border-collapse text-left font-mono text-[11px]">
+      <div key={blockKey++} className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full border-collapse text-left font-mono text-[11px] tabular-nums">
           {header ? (
             <thead className="bg-panel text-[10px] uppercase text-muted">
               <tr>
                 {header.map((cell, idx) => (
-                  <th key={idx} className="border-b border-border px-2 py-1 font-medium">
+                  <th key={idx} className="border-b border-border px-2.5 py-1.5 font-medium">
                     {renderInline(cell)}
                   </th>
                 ))}
@@ -95,11 +95,11 @@ export function SimpleMarkdown({ content }: { content: string }) {
             </thead>
           ) : null}
           {body.length > 0 ? (
-            <tbody className="divide-y divide-border/60 text-text">
+            <tbody className="divide-y divide-border text-text">
               {body.map((row, rowIdx) => (
-                <tr key={rowIdx}>
+                <tr key={rowIdx} className="hover:bg-surface/35">
                   {row.map((cell, cellIdx) => (
-                    <td key={cellIdx} className="whitespace-nowrap px-2 py-1">
+                    <td key={cellIdx} className="whitespace-nowrap px-2.5 py-1.5">
                       {renderInline(cell)}
                     </td>
                   ))}

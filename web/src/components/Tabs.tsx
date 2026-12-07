@@ -37,7 +37,7 @@ export function Tabs({ active, onChange, idPrefix }: TabsProps) {
     <div
       role="tablist"
       aria-label="Panels"
-      className="flex shrink-0 overflow-x-auto border-b border-border px-2"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-panel/95 px-3"
     >
       {TABS.map((tab, index) => {
         const selected = tab.id === active
@@ -55,8 +55,10 @@ export function Tabs({ active, onChange, idPrefix }: TabsProps) {
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`-mb-px shrink-0 border-b-2 px-2.5 py-2.5 text-[11px] font-medium uppercase tracking-wider transition-colors ${
-              selected ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'
+            className={`relative -mb-px shrink-0 border-b-2 px-2.5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+              selected
+                ? 'border-accent text-text'
+                : 'border-transparent text-muted hover:text-text'
             }`}
           >
             {tab.label}

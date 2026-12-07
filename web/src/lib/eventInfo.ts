@@ -77,3 +77,51 @@ export function matchesEventFilter(kind: string, filter: EventFilterId): boolean
   if (filter === 'anomaly') return kind === 'anomaly_start' || kind === 'anomaly_end'
   return kind === 'collector_gap' || kind === 'dq_fail'
 }
+
+export interface FormattedEventDisplay {
+  headline: string
+  h3Cell: string | null
+  sigma: string | null
+  anomalyState: 'active' | 'resolved' | null
+}
+
+const H3_PATTERN = /\bH3\s+([0-9a-fA-F]{8,20})\b/i
+const SIGMA_PATTERN = /\(([+-]?\d+(?:\.\d+)?\s*σ)\)|([+-]\d+(?:\.\d+)?\s*σ)/i
+
+/**
+ * Pure presentation formatter that turns raw H3/sigma anomaly titles into human-readable
+ * headlines while preserving the H3 cell ID and z-score as secondary metadata pills.
+ */
+export function formatEventDisplay(kind: string, title: string): FormattedEventDisplay {
+  const isAnomalyStart = kind === 'anomaly_start'
+  const isAnomalyEnd = kind === 'anomaly_end'
+  const h3Match = H3_PATTERN.exec(title)
+  const sigmaMatch = SIGMA_PATTERN.exec(title)
+  const h3Cell = h3Match?.[1] ?? null
+  const sigma = (sigmaMatch?.[1] ?? sigmaMatch?.[2] ?? null)?.replace(/\s+/g, '') ?? null
+
+  if (!isAnomalyStart && !isAnomalyEnd) {
+    return { headline: title, h3Cell: null, sigma: null, anomalyState: null }
+  }
+
+  const isHigh = /\bbusy\b|\bhigh\b/i.test(title) || Boolean(sigma?.startsWith('+'))
+  const isLow = /\bquiet\b|\blow\b/i.test(title) || Boolean(sigma?.startsWith('-'))
+
+  let headline: string
+  if (isAnomalyEnd) {
+    if (isHigh) headline = 'High Traffic Sector Normalized'
+    else if (isLow) headline = 'Low Traffic Sector Normalized'
+    else headline = 'Traffic Density Normalized'
+  } else {
+    if (isHigh) headline = 'High Traffic Density Sector'
+    else if (isLow) headline = 'Low Traffic Density Sector'
+    else headline = 'Unusual Traffic Sector'
+  }
+
+  return {
+    headline,
+    h3Cell,
+    sigma,
+    anomalyState: isAnomalyStart ? 'active' : 'resolved',
+  }
+}

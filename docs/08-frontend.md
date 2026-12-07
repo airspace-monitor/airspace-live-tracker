@@ -76,12 +76,13 @@ Per aircraft keep `{lon, lat, vel_ms, track_deg, t0}`, where `t0 = snapshot_time
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#0b1020` | page / ocean |
-| `--land` | `#151d33` | basemap land (style override) |
-| `--panel` | `#111a2e` | side panel, cards |
-| `--border` | `#22304f` | dividers |
-| `--text` | `#e7ecf6` | primary text |
-| `--muted` | `#9aa8c2` | secondary text (≥ 4.5:1 on panel) |
+| `--bg` | `#0b0f17` | page / deep slate base canvas |
+| `--land` | `#131b2b` | basemap land / map fallback |
+| `--panel` | `#111827` | side panel, cards |
+| `--surface` | `#1e293b` | hover / active surfaces, pills |
+| `--border` | `rgba(255, 255, 255, 0.08)` | translucent hairline dividers |
+| `--text` | `#f1f5f9` | primary text |
+| `--muted` | `#94a3b8` | secondary text (≥ 4.5:1 on panel) |
 | `--accent` | `#4cc3ff` | selection, links, focus, event pulses |
 | `--warn` | `#ffb547` | warning badges in panels only, never on the map |
 | `--alert` | `#ff6b6b` | emergency badges in panels only |

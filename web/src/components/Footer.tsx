@@ -1,10 +1,10 @@
 import { USING_CARTO } from '../lib/basemap'
 
-const link = 'hover:text-text hover:underline'
+const link = 'transition-colors hover:text-text hover:underline'
 
 export function Footer() {
   return (
-    <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-border bg-panel px-3 text-[10px] text-muted sm:px-4 sm:text-[11px]">
+    <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-border bg-panel/95 px-4 text-[10px] text-muted sm:px-5 sm:text-[11px]">
       <p className="truncate">
         Data:{' '}
         <a className={link} href="https://opensky-network.org" target="_blank" rel="noreferrer">
@@ -51,7 +51,7 @@ export function Footer() {
           </>
         )}
       </p>
-      <p className="hidden shrink-0 sm:block">Non-commercial use only</p>
+      <p className="hidden shrink-0 text-muted/80 sm:block">Non-commercial use only</p>
     </footer>
   )
 }

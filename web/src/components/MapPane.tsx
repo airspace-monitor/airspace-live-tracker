@@ -240,8 +240,13 @@ export default function MapPane({
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      <div className="pointer-events-none absolute left-3 top-3 z-20 rounded border border-border bg-panel px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted">
-        Europe · zoom {Math.round(zoom)}
+      <div className="glass-panel pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] font-medium tracking-wide text-muted tabular-nums">
+        <span className="h-1.5 w-1.5 rounded-full bg-accent/80" aria-hidden="true" />
+        <span className="text-text">Europe</span>
+        <span aria-hidden="true" className="h-2.5 w-px bg-border-strong" />
+        <span className="font-mono text-[10px] uppercase tracking-wider text-muted tabular-nums">
+          zoom {Math.round(zoom)}
+        </span>
       </div>
 
       {liveSelected ? (

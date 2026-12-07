@@ -26,6 +26,9 @@ ml/eta/artifacts/
 ml/eta/artifacts-test/
 ml/eta/artifacts-final/
 
+#AI Skills
+.agents
+
 # Local notes
 docs/review-notes.md
 

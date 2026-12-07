@@ -94,12 +94,12 @@ export function HoverTip({
               width,
               transform: position.above ? 'translateY(-100%)' : undefined,
             }}
-            className="pointer-events-none fixed z-50 block rounded-md border border-border bg-bg px-3 py-2 text-[11px] font-normal leading-relaxed tracking-normal normal-case text-text shadow-2xl"
+            className="glass-panel pointer-events-none fixed z-50 block rounded-xl px-3.5 py-2.5 text-[11px] font-normal leading-relaxed tracking-normal normal-case text-text"
           >
             <span className="block font-semibold text-text">{title}</span>
-            <span className="mt-0.5 block text-muted">{body}</span>
+            <span className="mt-1 block text-muted">{body}</span>
             {detail ? (
-              <span className="mt-1.5 block border-t border-border/70 pt-1.5 text-[10px] leading-snug text-muted">
+              <span className="mt-2 block border-t border-border pt-1.5 text-[10px] leading-snug text-muted">
                 <span className="font-mono uppercase tracking-wider text-accent">
                   {detailLabel}:{' '}
                 </span>

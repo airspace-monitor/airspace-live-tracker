@@ -79,12 +79,14 @@ export function AskPanel() {
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-3">
+    <section className="flex min-h-0 flex-1 flex-col gap-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">Ask</p>
-          <h2 className="text-base font-semibold">Ask the airspace</h2>
-          <p className="mt-0.5 text-[11px] leading-snug text-muted">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">Ask</p>
+          <h2 className="mt-0.5 text-[15px] font-semibold tracking-tight text-text">
+            Ask the airspace
+          </h2>
+          <p className="mt-0.5 text-xs leading-snug text-muted">
             Plain-English questions answered via guarded read-only SQL.
           </p>
         </div>
@@ -93,7 +95,7 @@ export function AskPanel() {
             type="button"
             disabled={loading}
             onClick={() => setTurns([])}
-            className="shrink-0 rounded border border-border px-2 py-1 font-mono text-[10px] text-muted transition-colors hover:border-accent hover:text-text disabled:opacity-40"
+            className="shrink-0 rounded-lg border border-border bg-bg/50 px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:border-border-strong hover:bg-surface/60 hover:text-text active:scale-[0.98] disabled:opacity-40"
           >
             New chat
           </button>
@@ -102,18 +104,18 @@ export function AskPanel() {
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
         {turns.length === 0 ? (
-          <div className="space-y-2.5 pt-2">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+          <div className="space-y-2.5 pt-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               Try asking
             </p>
-            <div className="flex flex-col gap-1.5" aria-label="Example questions">
+            <div className="flex flex-col gap-2" aria-label="Example questions">
               {EXAMPLES.map((example) => (
                 <button
                   key={example}
                   type="button"
                   disabled={loading}
                   onClick={() => void submitQuestion(example)}
-                  className="rounded-lg border border-border bg-bg/40 px-3 py-2 text-left text-xs text-muted transition-colors hover:border-accent hover:text-text disabled:opacity-50"
+                  className="rounded-xl border border-border bg-bg/45 px-3.5 py-2.5 text-left text-xs leading-relaxed text-muted transition-colors hover:border-accent/40 hover:bg-surface/50 hover:text-text active:scale-[0.99] disabled:opacity-50"
                 >
                   {example}
                 </button>
@@ -122,15 +124,15 @@ export function AskPanel() {
           </div>
         ) : (
           turns.map((turn) => (
-            <div key={turn.id} className="space-y-2">
+            <div key={turn.id} className="space-y-2.5">
               <div className="flex justify-end">
-                <p className="max-w-[88%] rounded-2xl rounded-br-sm border border-accent/30 bg-accent/15 px-3 py-2 text-xs leading-relaxed text-text">
+                <p className="max-w-[88%] rounded-2xl rounded-br-sm border border-accent/30 bg-accent/12 px-3.5 py-2.5 text-xs leading-relaxed text-text">
                   {turn.question}
                 </p>
               </div>
 
               {!turn.response && !turn.error ? (
-                <div className="rounded-2xl rounded-bl-sm border border-border bg-bg/40 px-3 py-2.5 text-xs text-muted">
+                <div className="rounded-2xl rounded-bl-sm border border-border bg-bg/45 px-3.5 py-2.5 text-xs text-muted">
                   <span className="animate-pulse">Querying database…</span>
                 </div>
               ) : null}
@@ -138,19 +140,19 @@ export function AskPanel() {
               {turn.error ? (
                 <p
                   role="alert"
-                  className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn"
+                  className="rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-2.5 text-xs text-warn"
                 >
                   {turn.error}
                 </p>
               ) : null}
 
               {turn.response ? (
-                <article className="space-y-2.5 rounded-2xl rounded-bl-sm border border-border bg-bg/40 p-3">
+                <article className="space-y-3 rounded-2xl rounded-bl-sm border border-border bg-bg/45 p-3.5">
                   <SimpleMarkdown content={turn.response.answer_md} />
 
                   {turn.response.sql ? (
-                    <details className="rounded border border-border bg-bg/60">
-                      <summary className="flex cursor-pointer items-center justify-between px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-wider text-muted hover:text-text">
+                    <details className="rounded-xl border border-border bg-bg/70">
+                      <summary className="flex cursor-pointer items-center justify-between px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-muted transition-colors hover:text-text tabular-nums">
                         <span>
                           Show SQL ({turn.response.rows.length}{' '}
                           {turn.response.rows.length === 1 ? 'row' : 'rows'})
@@ -159,30 +161,30 @@ export function AskPanel() {
                           {(turn.response.latency_ms / 1000).toFixed(1)} s
                         </span>
                       </summary>
-                      <div className="space-y-2 border-t border-border p-2.5">
+                      <div className="space-y-2.5 border-t border-border p-3">
                         <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-accent">
                           {turn.response.sql}
                         </pre>
                         {turn.response.columns.length > 0 && turn.response.rows.length > 0 ? (
-                          <div className="max-h-48 overflow-auto rounded border border-border">
-                            <table className="w-full border-collapse text-left font-mono text-[11px]">
+                          <div className="max-h-48 overflow-auto rounded-lg border border-border">
+                            <table className="w-full border-collapse text-left font-mono text-[11px] tabular-nums">
                               <thead className="sticky top-0 bg-panel text-[10px] uppercase text-muted">
                                 <tr>
                                   {turn.response.columns.map((column) => (
                                     <th
                                       key={column}
-                                      className="border-b border-border px-2 py-1 font-medium"
+                                      className="border-b border-border px-2.5 py-1.5 font-medium"
                                     >
                                       {column}
                                     </th>
                                   ))}
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-border/60 text-text">
+                              <tbody className="divide-y divide-border text-text">
                                 {turn.response.rows.slice(0, 50).map((row, rowIdx) => (
-                                  <tr key={rowIdx}>
+                                  <tr key={rowIdx} className="hover:bg-surface/40">
                                     {row.map((cell, cellIdx) => (
-                                      <td key={cellIdx} className="whitespace-nowrap px-2 py-1">
+                                      <td key={cellIdx} className="whitespace-nowrap px-2.5 py-1.5">
                                         {formatCell(cell)}
                                       </td>
                                     ))}
@@ -195,7 +197,7 @@ export function AskPanel() {
                       </div>
                     </details>
                   ) : (
-                    <p className="text-right font-mono text-[10px] text-muted">
+                    <p className="text-right font-mono text-[10px] text-muted tabular-nums">
                       {(turn.response.latency_ms / 1000).toFixed(1)} s
                     </p>
                   )}
@@ -207,7 +209,7 @@ export function AskPanel() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={handleSubmit} className="shrink-0 space-y-1.5 border-t border-border pt-2.5">
+      <form onSubmit={handleSubmit} className="shrink-0 space-y-1.5 border-t border-border pt-3">
         <label htmlFor="ask-input" className="sr-only">
           Question
         </label>
@@ -221,17 +223,17 @@ export function AskPanel() {
             onKeyDown={handleKeyDown}
             disabled={loading}
             placeholder="Ask about live traffic, weather, arrivals…"
-            className="min-w-0 flex-1 resize-none rounded-lg border border-border bg-bg/60 px-3 py-2 text-xs text-text placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:opacity-60"
+            className="min-w-0 flex-1 resize-none rounded-xl border border-border bg-bg/65 px-3 py-2 text-xs text-text placeholder:text-muted/70 transition-colors focus:border-accent/60 focus:outline-none disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={loading || question.trim().length === 0}
-            className="shrink-0 rounded-lg bg-accent/15 px-3 py-2 font-mono text-[11px] text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="shrink-0 rounded-xl border border-accent/35 bg-accent/15 px-3.5 py-2 text-xs font-medium text-accent transition-colors hover:bg-accent/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {loading ? '…' : 'Ask'}
           </button>
         </div>
-        <div className="flex items-center justify-between font-mono text-[10px] text-muted">
+        <div className="flex items-center justify-between font-mono text-[10px] text-muted tabular-nums">
           <span>Enter to send · Shift+Enter for newline</span>
           <span>
             {question.length}/{MAX_LENGTH}

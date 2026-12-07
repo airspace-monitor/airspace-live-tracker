@@ -184,4 +184,51 @@ describe('EventsPanel', () => {
       expect(fetchNextPage).toHaveBeenCalledTimes(4)
     })
   })
+
+  it('formats anomaly events with human-readable headlines, status pills, and demoted H3/sigma metadata', () => {
+    mockUseEventsInfinite.mockReturnValue(
+      baseQueryState({
+        data: {
+          pages: [
+            {
+              events: [
+                {
+                  event_id: 501,
+                  ts: '2026-11-23T14:00:00Z',
+                  kind: 'anomaly_start',
+                  severity: 'warn' as const,
+                  title: 'Unusually busy near H3 84195abffffffff (+5.6σ)',
+                  icao24: null,
+                  airport_icao: null,
+                  lon: 16.4,
+                  lat: 48.2,
+                },
+                {
+                  event_id: 502,
+                  ts: '2026-11-23T14:30:00Z',
+                  kind: 'anomaly_end',
+                  severity: 'info' as const,
+                  title: 'Unusually busy near H3 84195abffffffff (+1.1σ)',
+                  icao24: null,
+                  airport_icao: null,
+                  lon: 16.4,
+                  lat: 48.2,
+                },
+              ],
+              next_cursor: null,
+            },
+          ],
+        },
+      }),
+    )
+
+    render(<EventsPanel onLocate={vi.fn()} />)
+
+    expect(screen.getByText('High Traffic Density Sector')).toBeInTheDocument()
+    expect(screen.getByText('High Traffic Sector Normalized')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('Resolved')).toBeInTheDocument()
+    expect(screen.getAllByText('H3 84195abffffffff')).toHaveLength(2)
+    expect(screen.getByText('+5.6σ')).toBeInTheDocument()
+  })
 })

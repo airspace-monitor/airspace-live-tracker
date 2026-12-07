@@ -1,9 +1,40 @@
-# Airspace Monitor
+<div align="center">
 
-> Team: **Alek Hanušić** (Track B · Product, ML & LLM) & **Dániel Csorba** (Track A · Data Platform & Cloud).  
-> MSc Cloud & AI project (8 weeks) and end-to-end AI / Data Engineering portfolio system.
+# ✈️ Airspace Monitor
 
-A live world map of aircraft visible to the OpenSky Network, backed by a fault-tolerant ingestion pipeline, single-node Kubernetes (`k3s`) with carbon-aware operations, three evaluated ML models (unusual-traffic detection, conformal-calibrated ETA, destination inference), and a grounded LLM briefing & text-to-SQL assistant.
+**Real-time global airspace tracker with conformal-calibrated ML arrival predictions, H3 traffic anomaly detection, grounded text-to-SQL AI, and carbon-aware Kubernetes operations.**
+
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![TimescaleDB](https://img.shields.io/badge/TimescaleDB-PostgreSQL_16-FDB515?style=flat-square&logo=postgresql&logoColor=black)](https://www.timescale.com/)
+[![Kubernetes k3s](https://img.shields.io/badge/k3s-Carbon--Aware-326CE5?style=flat-square&logo=kubernetes&logoColor=white)](https://k3s.io/)
+[![LightGBM](https://img.shields.io/badge/ML-LightGBM_%2B_CQR-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
+[![Dagster](https://img.shields.io/badge/Orchestration-Dagster-4F43DD?style=flat-square)](https://dagster.io/)
+
+[Highlights](#system-highlights-live-production) • [Product Showcase](#product-showcase) • [Architecture](#architecture) • [Tech Stack](#tech-stack) • [Quickstart](#quickstart-run-locally) • [Documentation](#documentation)
+
+> **Team:** **Alek Hanušić** *(Track B · Product, ML & LLM)* & **Dániel Csorba** *(Track A · Data Platform & Cloud)*  
+> MSc Cloud & AI project (8 weeks) — built as an end-to-end production AI & Data Engineering system.
+
+</div>
+
+---
+
+## Product Showcase
+
+### 1. Live Global Airspace Map & Anomaly Overlay
+![Live Global Airspace Map](docs/images/01-live-airspace-map.png)
+*10,000+ live aircraft rendered at 60 fps using **MapLibre GL** and **deck.gl**, streamed over **SSE** with client-side dead-reckoning interpolation, H3 resolution-4 traffic anomaly hexagons, and live event alerts.*
+
+### 2. Aircraft Telemetry, Conformal ETA & Destination Inference
+![Aircraft Detail Card with ETA and Destination Estimates](docs/images/02-aircraft-detail-eta.png)
+*Clicking any aircraft surfaces its live flight state, **LightGBM + Split-CQR** arrival window (`p10–p90` calibrated interval), **28-day callsign route lookup** (top-3 destination probabilities), and nearby **METAR** airport weather.*
+
+### 3. Grounded "Ask AI" Text-to-SQL & Hourly Briefings
+![Ask AI Assistant with SQL Disclosure](docs/images/03-ask-ai-sql-chat.png)
+*Natural-language querying over live airspace data via **`sqlglot` AST-validated** read-only `llm.v_*` views, displaying the exact generated SQL and result table alongside every answer—paired with hourly briefings verified by a deterministic number-check gate.*
 
 ---
 
@@ -13,7 +44,7 @@ A live world map of aircraft visible to the OpenSky Network, backed by a fault-t
 |---|---|
 | **Live data collection** | 24/7 Raspberry Pi edge collector (`pi-daniel`), 90 s global cadence: **25,300+ snapshots**, **224M+ state vectors**, **3.49M sessionized flights**, **27 GB** compressed TimescaleDB |
 | **Live map & SLOs** | 10,000+ aircraft rendered smoothly at 60 fps (MapLibre GL + deck.gl); **99.99%** ingest availability, **99.93%** freshness, **187.7 ms** live-snapshot p95 latency (target ≤ 500 ms) |
-| **ETA model (CQR LightGBM)** | **1.655 min** hold-out p50 MAE (**33.5% better** than 25 km historical median B1 at `2.490 min`, **78.1% better** than `d/v` B0 at `7.542 min`); split-CQR p10–p90 coverage **0.818** (target `0.80 ± 0.05`) |
+| **ETA model (CQR LightGBM)** | **1.655 min** hold-out p50 MAE (**33.5% better** than 25 km historical median B1 at `2.490 min`, **78.1% better** than `d/v` B0 at `7.542 min`); split-CQR `p10–p90` coverage **0.818** (target `0.80 ± 0.05`) |
 | **Destination lookup** | Full-population evaluation (238,705 flights / 716,115 rows): **67.0% / 64.3% / 64.2%** Top-1 and **76.7% / 74.7% / 74.7%** Top-3 at 10% / 50% / 90% flight progress vs. 4.8%–34.9% nearest-airport baseline |
 | **Unusual-traffic v1** | Leak-free 35-day production hold-out (670/672 buckets): 2,403 persistent flags/day globally, 250 Europe `anomaly_start` events/day, 0.82–1.00 background-adjusted precision on ±30–80% injections |
 | **AI briefing & Ask chat** | OpenAI-compatible LLM via Groq free tier (`openai/gpt-oss-20b` for hourly briefings, `openai/gpt-oss-120b` for interactive chat): deterministic number-check gate on every briefing, AST-validated read-only `llm.v_*` text-to-SQL with visible SQL disclosure |
@@ -70,7 +101,18 @@ flowchart LR
   USER(("Visitor")) --> WEB
 ```
 
-**Why the collector runs at home:** OpenSky blocks/throttles data-centre IPs, so the collector runs on a residential Raspberry Pi, spools every response atomically to disk before upload, and pushes gzipped batches to the cloud VM ([ADR-0001](docs/adr/0001-home-collectors-push-to-cloud.md)).
+> **Why the collector runs at home:** OpenSky blocks/throttles data-centre IPs, so the collector runs on a residential Raspberry Pi, spools every response atomically to disk before upload, and pushes gzipped batches to the cloud VM ([ADR-0001](docs/adr/0001-home-collectors-push-to-cloud.md)).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19, TypeScript (strict), Vite, MapLibre GL JS, deck.gl (`MapboxOverlay`), TanStack Query, SSE (`EventSource`), Tailwind CSS, Cloudflare Pages |
+| **Backend & APIs** | Python 3.12 (`uv`), FastAPI, PostgreSQL 16 + TimescaleDB + PostGIS, `LISTEN/NOTIFY` |
+| **ML & Grounded AI** | LightGBM (quantile regression + Split CQR), H3 (`h3-py`), MLflow, `sqlglot`, OpenAI-compatible LLM (`openai/gpt-oss-120b` / `openai/gpt-oss-20b` via Groq) |
+| **Data & Cloud Ops** | Dagster, Kubernetes (`k3s`), Docker, Tailscale, Cloudflare R2, Grafana, CodeCarbon, GitHub Actions |
 
 ---
 
@@ -107,14 +149,6 @@ uv run pytest
 cd web
 pnpm lint && pnpm typecheck && pnpm test:run && pnpm build
 ```
-
----
-
-## Tech Stack
-
-- **Data & Platform:** Python 3.12 (`uv`), FastAPI, PostgreSQL 16 + TimescaleDB + PostGIS, Dagster, Grafana, Cloudflare R2, Tailscale, Docker, Kubernetes (`k3s`), GitHub Actions
-- **ML & LLM:** LightGBM (quantile regression + Split CQR calibration), H3 (`h3-py`), MLflow, CodeCarbon, `sqlglot`, OpenAI-compatible LLM (`openai/gpt-oss-120b` on Groq free tier)
-- **Frontend:** React 19, TypeScript (strict), Vite, MapLibre GL JS, deck.gl (`MapboxOverlay`), TanStack Query, SSE (`EventSource`), Tailwind CSS, Cloudflare Pages
 
 ---
 
