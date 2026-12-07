@@ -25,15 +25,15 @@
 ## Product Showcase
 
 ### 1. Live Global Airspace Map & Anomaly Overlay
-![Live Global Airspace Map](docs/images/01-live-airspace-map.png)
+![Live Global Airspace Map](docs/images/01-live-airspace-map.png)   
 *10,000+ live aircraft rendered at 60 fps using **MapLibre GL** and **deck.gl**, streamed over **SSE** with client-side dead-reckoning interpolation, H3 resolution-4 traffic anomaly hexagons, and live event alerts.*
 
 ### 2. Aircraft Telemetry, Conformal ETA & Destination Inference
-![Aircraft Detail Card with ETA and Destination Estimates](docs/images/02-aircraft-detail-eta.png)
+![Aircraft Detail Card with ETA and Destination Estimates](docs/images/02-aircraft-detail-eta.png)   
 *Clicking any aircraft surfaces its live flight state, **LightGBM + Split-CQR** arrival window (`p10–p90` calibrated interval), **28-day callsign route lookup** (top-3 destination probabilities), and nearby **METAR** airport weather.*
 
 ### 3. Grounded "Ask AI" Text-to-SQL & Hourly Briefings
-![Ask AI Assistant with SQL Disclosure](docs/images/03-ask-ai-sql-chat.png)
+![Ask AI Assistant with SQL Disclosure](docs/images/03-ask-ai-sql-chat.png)   
 *Natural-language querying over live airspace data via **`sqlglot` AST-validated** read-only `llm.v_*` views, displaying the exact generated SQL and result table alongside every answer—paired with hourly briefings verified by a deterministic number-check gate.*
 
 ---
