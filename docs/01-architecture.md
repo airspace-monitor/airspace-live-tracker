@@ -62,7 +62,10 @@ flowchart LR
 | **public-api** | VM (k3s Deployment, 1–3 replicas by HPA) | Read API, SSE stream, chat | FastAPI |
 | **mlflow** | VM | Experiment tracking and model registry; private | MLflow, Postgres backend, `mlflow-artifacts` volume |
 | **carbon-signal** | VM (k3s Deployment, 1 replica, cluster-internal) | The simulated grid's carbon intensity and forecast, with a demo override ([ADR-0006](adr/0006-carbon-aware-operations.md), [05](05-api-contract.md#carbon-signal-cluster-internal)) | FastAPI |
-| **grafana** | VM (k3s Deployment, 1 replica) | Ops, data-quality and model dashboards; shared publicly as externally shared dashboards | Grafana OSS |
+| **grafana** | VM (k3s Deployment, 1 replica) | Ops, data-quality, model and infrastructure dashboards over Postgres and Prometheus; shared publicly as externally shared dashboards | Grafana OSS |
+| **prometheus** | VM (k3s Deployment, local volume, cluster-internal) | Metrics store and rule engine; 30 days, capped at 5 GB ([ADR-0008](adr/0008-metrics-prometheus.md), [14](14-observability.md)) | Prometheus 3 |
+| **alloy** | VM (k3s Deployment, cluster-internal) | The one telemetry collector: scrapes every port named `metrics` and the kubelet's cAdvisor, writes to Prometheus ([ADR-0010](adr/0010-telemetry-collection-alloy-otel.md)) | Grafana Alloy |
+| **node-exporter**, **kube-state-metrics** | VM (k3s DaemonSet and Deployment) | Host metrics; Kubernetes object state (restarts, OOM kills, rollouts) | Prometheus exporters |
 | **web** | Cloudflare Pages | Single-page app | React 19, TypeScript, Vite, MapLibre GL, deck.gl |
 | **caddy** | VM | TLS termination with the Cloudflare Origin CA certificate, routing by hostname | Caddy 2 |
 

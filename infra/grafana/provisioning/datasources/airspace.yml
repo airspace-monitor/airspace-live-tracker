@@ -1,4 +1,4 @@
-# Provisioned datasource (docs/09-conventions.md). grafana_reader sees views without key hashes
+# Provisioned datasources (docs/09-conventions.md). grafana_reader sees views without key hashes
 # and has a 10 s statement timeout (docs/03-data-model.md#roles).
 apiVersion: 1
 datasources:
@@ -17,3 +17,15 @@ datasources:
       maxOpenConns: 5
     secureJsonData:
       password: ${GRAFANA_READER_PASSWORD}
+  # Metrics (docs/adr/0008-metrics-prometheus.md). Cluster-internal, no auth inside the cluster.
+  - name: prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    access: proxy
+    editable: false
+    jsonData:
+      httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: 3.5.0
+      timeInterval: 30s

@@ -1,0 +1,130 @@
+# Unit tests for ../infrastructure.yaml: `promtool test rules infra/observability/rules/tests/*.yaml`
+# (run from the repository root in CI). Each case feeds synthetic series and states which alerts
+# must, and must not, be firing at a given time.
+rule_files:
+  - ../infrastructure.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: disk past 85 % fires after 15 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/"}'
+        values: '10x30'
+      - series: 'node_filesystem_size_bytes{mountpoint="/"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DiskAbove85
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DiskAbove85
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              mountpoint: /
+            exp_annotations:
+              summary: "Root filesystem 90% full"
+              runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/disk.md
+
+  - name: a filling disk pages only once it is past 70 %
+    interval: 1m
+    input_series:
+      # Starts 10 % used and loses 0.1 % a minute (6 % an hour): the 24 h forecast is below
+      # zero from the start, so only the 70 % gate decides.
+      - series: 'node_filesystem_avail_bytes{mountpoint="/"}'
+        values: '90-0.1x800'
+      - series: 'node_filesystem_size_bytes{mountpoint="/"}'
+        values: '100x800'
+    alert_rule_test:
+      # 7 h in: 52 % used. Past the 6 h trend window, under the gate.
+      - eval_time: 7h
+        alertname: DiskWillFillIn24h
+        exp_alerts: []
+      # Past 70 % from 10 h 10 min, firing 30 min later.
+      - eval_time: 11h
+        alertname: DiskWillFillIn24h
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              mountpoint: /
+            exp_annotations:
+              summary: "Root filesystem will be full within 24 h at the current rate"
+              runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/disk.md
+
+  - name: three restarts in 15 minutes is a crash loop
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="airspace", pod="stream-worker-abc", container="stream-worker"}'
+        values: '0 0 1 1 2 2 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PodCrashLooping
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: PodCrashLooping
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: airspace
+              pod: stream-worker-abc
+              container: stream-worker
+            exp_annotations:
+              summary: "stream-worker-abc/stream-worker restarted 3 times in 15 min"
+              runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/pod-restarts.md
+
+  - name: an OOM kill with a restart fires; an old OOM reason alone does not
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="airspace", pod="db-0", container="db", reason="OOMKilled"}'
+        values: '1x40'
+      - series: 'kube_pod_container_status_restarts_total{namespace="airspace", pod="db-0", container="db"}'
+        values: '4x5 5x34'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PodOOMKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: airspace
+              pod: db-0
+              container: db
+              reason: OOMKilled
+            exp_annotations:
+              summary: "db-0/db was killed for exceeding its memory limit"
+              runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/pod-restarts.md
+      - eval_time: 35m
+        alertname: PodOOMKilled
+        exp_alerts: []
+
+  - name: no Alloy series at all means telemetry is missing
+    interval: 1m
+    input_series:
+      - series: 'up{job="node-exporter"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TelemetryMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: alloy
+            exp_annotations:
+              summary: "No metrics from Alloy or node-exporter for 5 min"
+              runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/telemetry.md
+
+  - name: healthy telemetry stays quiet
+    interval: 1m
+    input_series:
+      - series: 'up{job="alloy"}'
+        values: '1x10'
+      - series: 'up{job="node-exporter"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TelemetryMissing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: TargetDown
+        exp_alerts: []

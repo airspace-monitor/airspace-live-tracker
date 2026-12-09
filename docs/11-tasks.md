@@ -194,3 +194,19 @@ Q5–Q15 carry over the findings still open from the 2026-10-30 documentation re
 ## Stretch
 
 Not started. Only after every M0–M5 "done when" is met, in the order of [10 Stretch](10-roadmap.md#stretch).
+
+## MO · Observability (post-submission phase 1)
+
+Design: [14 Observability](14-observability.md). Decisions: [ADR-0008](adr/0008-metrics-prometheus.md) to [ADR-0012](adr/0012-dashboards-as-code.md), all proposed.
+
+| # | Task | Track | Status | Notes |
+|---|---|---|---|---|
+| MO.1 | Review and accept (or change) ADR-0008 to ADR-0012 | both | 🟡 | Proposed 2026-12-07; Dániel approved 2026-12-08; awaiting Alek |
+| MO.2 | Disk headroom; Prometheus, node-exporter, kube-state-metrics, Alloy (scrape only); Grafana datasource; Infrastructure dashboard | A | 🟡 | 2026-12-08: manifests in `infra/k8s/observability/`, config in `infra/observability/`, *Airspace infrastructure* dashboard, 8 infrastructure alert rules with `promtool` unit tests, runbooks in `docs/runbooks/`; new CI job `observability`, and `infra/check-telemetry.sh` in the k8s job. Verified on a local k3s: all five jobs scraped, every panel query returns data. Not deployed yet. Disk: 79 % used, about 70 GB of it old deploy images and build cache ([runbooks/disk.md](runbooks/disk.md)): prune, and add pruning to the deploy |
+| MO.3 | Alertmanager, Discord + ntfy, `Watchdog` + healthchecks.io, disk/pod/Postgres alerts, `promtool test rules` in CI, first runbooks, 2026-11-13 postmortem | A | ⬜ | |
+| MO.4 | `airspace_common.telemetry`; `/metrics` on every service and the collector; Alloy on the Pi; postgres_exporter, sql_exporter | A, B for public-api | ⬜ | |
+| MO.5 | Sloth SLO specs, burn-rate alerts, SLO dashboard, error budget policy | both | ⬜ | Extends ADR-0006 SLOs |
+| MO.6 | Loki and log shipping (VM and Pi) with redaction | A | ⬜ | |
+| MO.7 | Tempo, OpenTelemetry tracing, `ops.ingest_batches.traceparent`, exemplars, log ↔ trace links | A, B for public-api | ⬜ | Schema change: update 03 when merged |
+| MO.8 | Dashboards as code; migrate the three existing dashboards | A | ⬜ | Spike the SDK against Grafana 12.4 first |
+| MO.9 | Chaos day and write-up | both | ⬜ | |

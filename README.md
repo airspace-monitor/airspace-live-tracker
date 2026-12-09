@@ -197,7 +197,9 @@ The documents in `docs/` are the system's source of truth:
 | [11 Tasks](docs/11-tasks.md) | Detailed status tracker and decisions made while building (`D1`–`D21`) |
 | [12 Security checklist](docs/12-security-checklist.md) | Pre-launch security verification items |
 | [13 UML](docs/13-uml.md) | Class diagrams (carbon-aware operations, flights and ETA) and sequence diagrams (eco mode, deferral, model exchange) |
-| [ADRs](docs/adr/) | Architecture Decision Records (`0001`–`0007`), each with trade-offs and a sustainability section |
+| [14 Observability](docs/14-observability.md) | Metrics, logs, traces, alerts and SLOs (post-submission phase 1, in progress) |
+| [Runbooks](docs/runbooks/) | One page per alert: what it means, how to confirm and fix it |
+| [ADRs](docs/adr/) | Architecture Decision Records (`0001`–`0012`; `0008`–`0012` proposed), each with trade-offs and a sustainability section |
 
 ---
 

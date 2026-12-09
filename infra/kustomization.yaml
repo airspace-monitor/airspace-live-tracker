@@ -21,6 +21,11 @@ resources:
   - k8s/dagster.yaml
   - k8s/mlflow.yaml
   - k8s/grafana.yaml
+  # Observability, step O2 (docs/14-observability.md)
+  - k8s/observability/prometheus.yaml
+  - k8s/observability/alloy.yaml
+  - k8s/observability/node-exporter.yaml
+  - k8s/observability/kube-state-metrics.yaml
 
 configMapGenerator:
   # Runs once, when the database volume is empty (same script as compose.yml).
@@ -41,6 +46,16 @@ configMapGenerator:
       - grafana/dashboards/ops.json
       - grafana/dashboards/sustainability.json
       - grafana/dashboards/models.json
+      - grafana/dashboards/infrastructure.json
+  - name: prometheus-config
+    files:
+      - observability/prometheus.yml
+  - name: prometheus-rules
+    files:
+      - observability/rules/infrastructure.yaml
+  - name: alloy-config
+    files:
+      - config.alloy=observability/alloy/vm.alloy
 
 # Our images are built and imported on the VM; deploy.sh overrides newTag with the image ID.
 images:

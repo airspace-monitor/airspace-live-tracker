@@ -128,3 +128,43 @@ spec:
   resources:
     requests:
       storage: 2Gi
+---
+# Prometheus TSDB (docs/adr/0008-metrics-prometheus.md); Prometheus itself caps it at 5 GB.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  labels:
+    app: storage
+  name: airspace-prometheus-data
+spec:
+  capacity:
+    storage: 8Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: airspace-local
+  claimRef:
+    namespace: airspace
+    name: prometheus-data
+  local:
+    path: /srv/airspace/prometheus-data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: airspace/role
+              operator: In
+              values: [server]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app: storage
+  name: prometheus-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: airspace-local
+  volumeName: airspace-prometheus-data
+  resources:
+    requests:
+      storage: 8Gi

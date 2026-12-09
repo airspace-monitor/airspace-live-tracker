@@ -1,0 +1,10 @@
+# Prometheus stores metrics and evaluates rules; it scrapes nothing itself. Alloy scrapes every
+# target and sends samples with remote_write (docs/adr/0008-metrics-prometheus.md).
+# Checked in CI with `promtool check config`.
+global:
+  evaluation_interval: 30s
+  external_labels:
+    cluster: airspace-vm
+
+rule_files:
+  - /etc/prometheus/rules/*.yaml

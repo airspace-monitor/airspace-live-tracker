@@ -39,6 +39,36 @@ jobs:
       - uses: actions/checkout@v5
       - run: bash infra/test-db.sh
 
+  observability:
+    # Static checks of the telemetry config (docs/14-observability.md): Prometheus config and
+    # rules, rule unit tests, every PromQL panel query, and the Alloy config. Same images as prod.
+    runs-on: ubuntu-latest
+    env:
+      PROM_IMAGE: prom/prometheus:v3.5.0
+      ALLOY_IMAGE: grafana/alloy:v1.10.0
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prometheus config and rules
+        run: |
+          mkdir -p /tmp/prom/rules
+          cp infra/observability/prometheus.yml /tmp/prom/
+          cp infra/observability/rules/*.yaml /tmp/prom/rules/
+          docker run --rm -v /tmp/prom:/etc/prometheus --entrypoint promtool "$PROM_IMAGE" \
+            check config /etc/prometheus/prometheus.yml
+      - name: Rule unit tests
+        run: |
+          docker run --rm -v "$PWD/infra/observability:/o" -w /o/rules/tests --entrypoint promtool \
+            "$PROM_IMAGE" test rules $(cd infra/observability/rules/tests && ls *.yaml)
+      - name: Dashboard PromQL
+        run: |
+          python3 infra/grafana/check_queries.py --promql infra/grafana/dashboards/*.json > /tmp/dashboards.yaml
+          docker run --rm -v /tmp:/t --entrypoint promtool "$PROM_IMAGE" check rules /t/dashboards.yaml
+      - name: Alloy config
+        run: |
+          for f in infra/observability/alloy/*.alloy; do
+            docker run --rm -v "$PWD/infra/observability/alloy:/c" "$ALLOY_IMAGE" validate "/c/$(basename "$f")"
+          done
+
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -128,6 +158,8 @@ jobs:
           curl -sSf --retry 10 --retry-all-errors http://127.0.0.1:30301/api/health
           bash infra/ingest-admin.sh add-collector --id ci-01 --owner ci | grep -q .
           kubectl -n airspace get hpa public-api
+          # Alloy scrapes every metrics job into Prometheus (docs/14-observability.md).
+          bash infra/check-telemetry.sh
           # carbon-signal is cluster-internal: reached from dagster-code by its Service name.
           kubectl -n airspace exec deploy/dagster-code -- python -c "import urllib.request as u; print(u.urlopen('http://carbon-signal:8002/v1/intensity', timeout=10).read().decode())"
           # NodePorts listen on 127.0.0.1 only.

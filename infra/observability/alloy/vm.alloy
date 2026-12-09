@@ -1,0 +1,161 @@
+// Grafana Alloy on the VM: the one collector (docs/adr/0010-telemetry-collection-alloy-otel.md).
+// Step O2 scrapes metrics only. Logs (O6) and OTLP traces (O7) are added here later.
+//
+// What is scraped:
+//   - every pod in the airspace namespace with a container port named "metrics"
+//     (node-exporter, kube-state-metrics, Prometheus, and our services from O4);
+//   - the kubelet's cAdvisor endpoint through the API server (per-container CPU, memory, network);
+//   - Alloy itself.
+// Labels kept: namespace, pod, container, app. Nothing per request (the cardinality rule in
+// docs/14-observability.md#metrics-we-add-red-for-services-use-for-resources).
+
+logging {
+  level  = "info"
+  format = "json"
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+// --- Pods with a port named "metrics" ------------------------------------------------------
+
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["airspace"]
+  }
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_port_name"]
+    regex         = "metrics"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_phase"]
+    regex         = "Running"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "app"
+  }
+  // The job is the app, so dashboards and alerts can say job="node-exporter".
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "job"
+  }
+}
+
+// honor_labels: an exporter's own namespace/pod/container labels win over the target's.
+// kube-state-metrics reports on other pods; without this its labels become exported_pod etc. and
+// PodCrashLooping, PodOOMKilled and the dashboards match nothing.
+prometheus.scrape "pods" {
+  targets         = discovery.relabel.pods.output
+  scrape_interval = "30s"
+  honor_labels    = true
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
+
+// --- cAdvisor via the API server proxy ------------------------------------------------------
+
+discovery.kubernetes "nodes" {
+  role = "node"
+}
+
+discovery.relabel "cadvisor" {
+  targets = discovery.kubernetes.nodes.targets
+
+  rule {
+    target_label = "__address__"
+    replacement  = "kubernetes.default.svc:443"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+    replacement   = "/api/v1/nodes/${1}/proxy/metrics/cadvisor"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    target_label  = "node"
+  }
+  rule {
+    target_label = "job"
+    replacement  = "cadvisor"
+  }
+}
+
+prometheus.scrape "cadvisor" {
+  targets           = discovery.relabel.cadvisor.output
+  scheme            = "https"
+  scrape_interval   = "30s"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  tls_config {
+    ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+  }
+  forward_to = [prometheus.relabel.cadvisor.receiver]
+}
+
+// Keep the series the dashboards use; cAdvisor exposes far more (about 60 per container).
+// "up" must stay too: without it TargetDown and check-telemetry.sh can't see this target.
+prometheus.relabel "cadvisor" {
+  rule {
+    source_labels = ["__name__"]
+    regex         = "up|container_(cpu_usage_seconds_total|cpu_cfs_throttled_periods_total|cpu_cfs_periods_total|memory_working_set_bytes|memory_rss|network_receive_bytes_total|network_transmit_bytes_total|fs_reads_bytes_total|fs_writes_bytes_total|oom_events_total)|machine_(cpu_cores|memory_bytes)"
+    action        = "keep"
+  }
+  // The pause container and the pod-level cgroup have no container name.
+  rule {
+    source_labels = ["__name__", "container"]
+    regex         = "container_(cpu|memory|fs|oom).*;"
+    action        = "drop"
+  }
+  rule {
+    regex  = "id|name|image"
+    action = "labeldrop"
+  }
+  forward_to = [prometheus.remote_write.default.receiver]
+}
+
+// --- Alloy itself ---------------------------------------------------------------------------
+
+prometheus.exporter.self "alloy" { }
+
+discovery.relabel "alloy" {
+  targets = prometheus.exporter.self.alloy.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "alloy"
+  }
+}
+
+prometheus.scrape "alloy" {
+  targets         = discovery.relabel.alloy.output
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
