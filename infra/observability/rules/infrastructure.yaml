@@ -1,0 +1,86 @@
+# Infrastructure alerts (docs/14-observability.md#alerts-first-set). Evaluated by Prometheus from
+# step O2 and visible in Grafana; routing to Discord and ntfy arrives with Alertmanager in O3
+# (docs/adr/0011-alerting-and-slos.md). Unit tests: tests/infrastructure_test.yaml, run in CI with
+# `promtool test rules`.
+groups:
+  - name: infrastructure
+    rules:
+      - alert: DiskAbove85
+        expr: |
+          1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem {{ $value | humanizePercentage }} full"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/disk.md
+
+      - alert: DiskWillFillIn24h
+        # The trend of the last 6 h, only once the disk is past 70 % so a quiet disk can't page.
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[6h], 24 * 3600) < 0
+          and
+          1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} > 0.70
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Root filesystem will be full within 24 h at the current rate"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/disk.md
+
+      - alert: NodeMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of memory available"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/memory.md
+
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{namespace="airspace"}[15m]) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.pod }}/{{ $labels.container }} restarted {{ $value | humanize }} times in 15 min"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/pod-restarts.md
+
+      - alert: PodOOMKilled
+        expr: |
+          kube_pod_container_status_last_terminated_reason{namespace="airspace", reason="OOMKilled"} == 1
+          and on (namespace, pod, container)
+          increase(kube_pod_container_status_restarts_total{namespace="airspace"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.pod }}/{{ $labels.container }} was killed for exceeding its memory limit"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/pod-restarts.md
+
+      - alert: DeploymentUnavailable
+        expr: kube_deployment_status_replicas_unavailable{namespace="airspace"} > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} has {{ $value }} unavailable replica(s)"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/pod-restarts.md
+
+      - alert: TargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} target {{ $labels.pod }} has not answered scrapes for 5 min"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/telemetry.md
+
+      - alert: TelemetryMissing
+        # Alloy sends everything: when it stops, every series goes stale, and absent() is the only
+        # rule that still fires.
+        expr: absent(up{job="alloy"}) or absent(up{job="node-exporter"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No metrics from Alloy or node-exporter for 5 min"
+          runbook_url: https://github.com/airspace-monitor/airspace-live-tracker/blob/main/docs/runbooks/telemetry.md

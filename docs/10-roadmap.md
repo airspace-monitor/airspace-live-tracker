@@ -26,6 +26,14 @@ Started only when every M0–M5 "done when" is met, in this order. When one star
 | S3 | Holding-pattern events | [04](04-pipelines.md#stretch-holding-detection) | not started |
 | S4 | Self-hosted PMTiles basemap | [08](08-frontend.md#stack) | not started |
 
+## Post-submission phases
+
+The course project has been submitted. Work continues as a portfolio project, one phase at a time; each phase starts with proposed ADRs that both of us accept.
+
+| Phase | Theme | Design | Status |
+|---|---|---|---|
+| P1 | Observability: metrics, logs, traces, alerting, SLOs | [14](14-observability.md), ADR-0008 to ADR-0012 | in progress (O2 built) |
+
 Level 2 (own ADS-B receiver) is out of scope ([ADR-0002](adr/0002-source-agnostic-ingestion.md)).
 
 ## Work split
